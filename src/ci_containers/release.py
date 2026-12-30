@@ -23,6 +23,8 @@ REVISION_LABEL = "org.opencontainers.image.revision"
 # The workflow which builds the images, and the branch it publishes from.
 WORKFLOW = ".github/workflows/images.yml"
 BRANCH = "refs/heads/main"
+PROVENANCE = "https://slsa.dev/provenance/v1"
+SBOM = "https://spdx.dev/Document/v2.3"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -66,18 +68,22 @@ def _find_candidate(image: Image, revision: str, docker: str) -> Candidate:
     if built_from != revision:
         raise Error(f"{name}: built from {built_from}, not from {revision}")
     candidate = Candidate(image=image, digest=info["manifest"]["digest"])
-    try:
-        _verify_attestation(candidate, revision)
-    except subprocess.CalledProcessError:
-        raise Error(f"{name}: no valid attestation for {candidate.digest}") from None
+    for predicate in [PROVENANCE, SBOM] if image.has_sbom else [PROVENANCE]:
+        try:
+            _verify_attestation(candidate, revision, predicate)
+        except subprocess.CalledProcessError:
+            raise Error(
+                f"{name}: no valid attestation {predicate} for {candidate.digest}"
+            ) from None
     return candidate
 
 
-def _verify_attestation(candidate: Candidate, revision: str) -> None:
+def _verify_attestation(candidate: Candidate, revision: str, predicate: str) -> None:
     """Check the signature. Unlike the label, it can't be made up by others."""
     repository = github_repository()
     run(
         *("gh", "attestation", "verify", f"oci://{candidate.source}"),
+        f"--predicate-type={predicate}",
         f"--repo={repository}",
         f"--signer-workflow={repository}/{WORKFLOW}",
         f"--source-ref={BRANCH}",

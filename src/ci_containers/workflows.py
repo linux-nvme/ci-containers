@@ -57,6 +57,7 @@ def _publish_settings(image: Image) -> Job:
         "dockerfile": str(image.dockerfile),
         # The disk is built by installing packages into another one.
         "guestfs": image.kind is Kind.CONTAINERDISK and not image.vm_image,
+        "sbom": image.has_sbom,
         "tags": "\n".join(f"{image.url}:{tag}" for tag in tags),
     }
 

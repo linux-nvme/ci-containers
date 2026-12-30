@@ -58,11 +58,24 @@ gh attestation verify oci://ghcr.io/linux-nvme/debian:latest \
 
 Images from before the attestations were added have none.
 
+The containers also have a signed list of their packages with the exact versions
+(SBOM, in the SPDX format). This prints it:
+
+```
+gh attestation verify oci://ghcr.io/linux-nvme/debian:latest \
+    --repo linux-nvme/ci-containers \
+    --predicate-type https://spdx.dev/Document/v2.3 \
+    --format json --jq '.[0].verificationResult.statement.predicate.packages[]
+        | "\(.name) \(.versionInfo)"'
+```
+
+Programs built from source, muon and samurai, aren't in the list. Their commits
+are in the build script, in the commit of the image. The VM disks have no list.
+
 A tag can point to another image a moment later. To build something which is
 released, look up the digest once, verify it and use the same one for the build,
 `ghcr.io/linux-nvme/debian@sha256:...`. Then the digest also tells later which
-image was used. The attestation covers how the image was built, but not the
-packages of the distro in it.
+image was used, and with it the packages.
 
 ## Cross containers
 

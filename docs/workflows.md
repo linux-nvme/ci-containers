@@ -38,7 +38,7 @@ newer push waits until the running build is done. When there are several, only
 the newest one is built.
 
 Each image gets a signed attestation of the commit and the workflow it was built
-with. [Using the images](using.md#verify-where-an-image-comes-from) has the
+with, and each container another one with the list of its packages. [Using the images](using.md#verify-where-an-image-comes-from) has the
 command to check it.
 
 ## Release
