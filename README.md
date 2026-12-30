@@ -18,8 +18,13 @@ Dockerfiles are generated from `ci-containers.yaml` + `templates/*.j2` by
 ./generate build --target containerdisk --variant nvmetcli --distro fedora
 ./generate build --target cross --arch armhf
 ./generate all                                          # generate everything, build main/staging/nvmetcli
+./generate matrix                                       # print the GitHub Actions job matrices as JSON
 ./generate smoke                                        # dummy muon/samu + buildx-build every main Dockerfile
 ```
+
+The images to build are listed under `targets` and `cross_arches` in
+`ci-containers.yaml`. The build workflows read them through `./generate
+matrix`. Only the cleanup workflow (`registry.yml`) has its own list.
 
 Run `./generate <subcommand> --help` for the full option list. `build`
 regenerates Dockerfiles before building by default (`--no-generate` to skip);

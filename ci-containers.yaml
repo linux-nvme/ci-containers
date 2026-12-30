@@ -5,6 +5,19 @@
 #
 # Author: Daniel Wagner <dwagner@suse.de>
 
+# The images to build. `generate` and, via `./generate matrix`, the GitHub
+# workflows use these lists. The cross containers are not listed here, there
+# is one for each arch in cross_arches.
+targets:
+  # Also the staging images, which build muon and samurai for the main ones.
+  main: [debian, fedora, tumbleweed, alpine]
+  nvmetcli: [debian, fedora, tumbleweed]
+  # One list per variant. A distro in freebsd_images uses the released VM
+  # image as is, the others get the packages of the variant installed.
+  containerdisk:
+    nvmetcli: [debian, fedora, tumbleweed]
+    blktests: [fedora, freebsd]
+
 base_images:
   debian: "debian:trixie-slim"
   fedora: "fedora:45"
