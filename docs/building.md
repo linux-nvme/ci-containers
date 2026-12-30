@@ -81,6 +81,39 @@ The script mounts the disk and runs the package manager of the guest in it.
 This takes several minutes. A released VM image, such as the one of FreeBSD, is
 only downloaded and verified.
 
+## Working on `generate`
+
+`generate` only starts the code in `src/ci_containers`:
+
+| Module | |
+|---|---|
+| `config.py` | Load and check the configuration |
+| `build.py` | Render the Dockerfiles, build the images and tools |
+| `workflows.py` | The job matrices of the GitHub workflows |
+| `cli.py` | The commands and their options |
+
+The linters and pytest are the `dev` group in `pyproject.toml`. Installing it
+needs pip 25.1 or newer:
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -U pip
+.venv/bin/pip install --group dev jinja2 pyyaml
+. .venv/bin/activate
+```
+
+Run the same checks as the pull requests:
+
+```
+ruff check
+ruff format --check
+mypy
+pytest
+```
+
+`ruff check --fix` and `ruff format` fix most of what the first two report. The
+tests don't build images, they use a stand-in for Docker.
+
 ## This guide
 
 ```
