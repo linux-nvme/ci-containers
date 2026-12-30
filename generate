@@ -103,8 +103,13 @@ def build_package_list(config, distro, bundle_list):
 
 
 def render_dockerfile(config, *, distro, bundles, features=(), template=None,
-                       base_images="base_images", variant="", output, extra=None):
-    """Render one Dockerfile and write it to `output`. Returns the path written."""
+                       base_images="base_images", variant="", output, extra=None,
+                       image="", description=""):
+    """Render one Dockerfile and write it to `output`. Returns the path written.
+
+    `image` is the name the image is published under; it and `description`
+    end up in the image labels (templates/labels.j2). No labels without it.
+    """
     bundle_list = bundles if isinstance(bundles, list) else \
         [b.strip() for b in bundles.split(",")]
     feature_list = list(features) if not isinstance(features, str) else \
@@ -127,6 +132,8 @@ def render_dockerfile(config, *, distro, bundles, features=(), template=None,
         features=feature_list,
         distro=distro,
         variant=variant,
+        image=image,
+        description=description,
         builder_image=config.get("containerdisk_builder_image", ""),
     )
     render_vars.update(extra or {})
@@ -174,16 +181,23 @@ def main_bundles_and_features(distro):
 def gen_main(config, distro):
     bundles, features = main_bundles_and_features(distro)
     return render_dockerfile(config, distro=distro, bundles=bundles, features=features,
+                              image=distro,
+                              description=f"Linux NVMe CI build container ({distro})",
                               output=f"main/Dockerfile.{distro}")
 
 
 def gen_staging(config, distro):
     return render_dockerfile(config, distro=distro, bundles=["muon"],
+                              image=f"{distro}.staging",
+                              description="Staging container to build the muon and "
+                                          f"samurai tools for Linux NVMe CI ({distro})",
                               output=f"staging/Dockerfile.{distro}")
 
 
 def gen_nvmetcli(config, distro):
     return render_dockerfile(config, distro=distro, bundles=["nvmetcli"],
+                              image=f"nvmetcli-{distro}",
+                              description=f"nvmetcli CI container ({distro})",
                               output=f"nvmetcli/Dockerfile.{distro}")
 
 
@@ -195,6 +209,8 @@ def gen_cross(config, distro, arch):
         template=f"Dockerfile.{distro}-cross.j2",
         extra={"arch": arch, "dpkg_arch": cross["dpkg_arch"],
                "apt_repo": cross["apt_repo"], "packages": packages},
+        image=f"{distro}-cross-{arch}",
+        description=f"Linux NVMe CI cross build container ({distro}, {arch})",
         output=f"main/Dockerfile.{distro}.{arch}")
 
 
@@ -207,6 +223,9 @@ def cross_jobs(arch_filter=None):
 
 
 def gen_containerdisk(config, distro, variant):
+    labels = {"image": f"{variant}-{distro}-containerdisk",
+              "description": f"KubeVirt containerDisk for {variant} CI ({distro})"}
+
     if distro in FOREIGN_CONTAINERDISK_DISTROS:
         return render_dockerfile(
             config, distro=distro, bundles=[],
@@ -214,14 +233,16 @@ def gen_containerdisk(config, distro, variant):
             base_images=None, variant=variant,
             extra={"foreign": True,
                    "image_info": config["freebsd_images"][distro]},
-            output=f"{variant}/Dockerfile.{distro}.containerdisk")
+            output=f"{variant}/Dockerfile.{distro}.containerdisk",
+            **labels)
 
     bundles = [variant] + CONTAINERDISK_EXTRA_BUNDLES
     return render_dockerfile(
         config, distro=distro, bundles=bundles,
         template="Dockerfile.containerdisk.j2",
         base_images="containerdisk_base_images", variant=variant,
-        output=f"{variant}/Dockerfile.{distro}.containerdisk")
+        output=f"{variant}/Dockerfile.{distro}.containerdisk",
+        **labels)
 
 
 def containerdisk_jobs(variant_filter=None, distro_filter=None):
