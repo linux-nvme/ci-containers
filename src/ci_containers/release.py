@@ -130,4 +130,4 @@ def notes(candidates: list[Candidate]) -> str:
 
 def check_version(version: str) -> None:
     if not re.fullmatch(r"v\d+(\.\d+)+", version):
-        raise Error(f"'{version}' isn't a version such as v1.41")
+        raise Error(f"'{version}' isn't a version such as v2.0")

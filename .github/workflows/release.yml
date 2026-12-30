@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version, e.g. v1.41'
+        description: 'Version, e.g. v2.0'
         required: true
       dry-run:
         description: 'Only check the images, do not release them'
