@@ -5,18 +5,13 @@
 #
 # Author: Daniel Wagner <wagi@monom.org>
 
-# muon and samurai are built in the staging image and then copied into the
-# images with "tool: muon".
-images:
-  - name: "{distro}.staging"
-    description: "Staging container to build the muon and samurai tools for Linux NVMe CI ({distro})"
-    bundles: [muon]
-    distros: [debian]
-    release_tags: [main]
+version: 1
 
+# muon and samurai are built from source in a staging image and then copied into
+# the images with "tools: [muon]".
 tools:
   muon:
-    image: "{distro}.staging"
+    bundles: [muon]
     script: scripts/build-muon.sh
     binaries: [samu, muon]
 

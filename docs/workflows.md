@@ -11,9 +11,9 @@ project needs no change here.
 | Stage | Job | |
 |---|---|---|
 | 1 | `matrix` or `render` | Read the configuration |
-| 2 | `tool_images` | Build the images for building the tools, e.g. `debian.staging` |
+| 2 | `staging` | Build the staging images, e.g. `muon-debian-staging` |
 | 3 | `tools` | Build the tools in them, e.g. muon |
-| 4 | `images_with_tool` | Build the images which use a tool, e.g. `debian` |
+| 4 | `images_with_tools` | Build the images which use a tool, e.g. `debian` |
 
 All other images, in the jobs `images` and `containerdisks`, start directly
 after the first stage. When an image fails, the others are still built.
@@ -46,10 +46,10 @@ This builds all images again and publishes them as `next`, `v1.41` and
 
 ## Cleanup
 
-`registry.yml` runs every Sunday and deletes old versions from the registry:
-those which are older than `cut_off` and have none of the `keep_tags` in
-`config/registry.yaml`. This includes the versions of old releases. Images with
-`cleanup: false` are left alone.
+`registry.yml` runs every Sunday and deletes the versions of the images which
+are older than a week. Only those with a tag which moves, `next` and `latest`,
+are kept. So the versions of old releases are deleted too. The age and the tags
+can be changed in the [configuration](configuration.md#registry).
 
 Deleted versions are gone for good. After a change of these settings, start the
 workflow by hand. It then only lists what it would delete, unless you turn off
