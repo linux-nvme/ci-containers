@@ -1,0 +1,130 @@
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- Copyright (C) 2026 Daniel Wagner -->
+<!-- Author: Daniel Wagner <wagi@monom.org> -->
+# Adding a project
+
+A project needs a file in `config/projects/` and nothing else. The workflows
+find it there, build its images and publish them.
+
+## 1. Write the configuration
+
+For a project `myproject`, create `config/projects/myproject.yaml`:
+
+```yaml
+images:
+  - name: "myproject-{distro}"
+    description: "myproject CI container ({distro})"
+    bundles: [myproject, python]
+    distros: [debian, fedora]
+
+bundles:
+  myproject:
+    debian:
+      - gcc
+      - git
+      - libssl-dev
+    fedora:
+      - gcc
+      - git
+      - openssl-devel
+```
+
+This defines two images, `myproject-debian` and `myproject-fedora`. Each gets
+the packages of two bundles: `myproject`, defined here, and `python`, which is
+[shared by all projects](configuration.md#shared-bundles). A bundle needs a
+package list for each distro it is used with.
+
+Start the names of the images with the name of the project. They share one
+registry, and a name can only be used once.
+
+## 2. Check it
+
+```
+./generate list --project myproject
+./generate generate --project myproject
+```
+
+A mistake, for example an unknown key or a bundle without a list for one of the
+distros, is reported. The Dockerfiles are in `build/<image name>/`.
+
+To build one of the images, with Docker or Podman:
+
+```
+./generate build --docker podman --name myproject-debian
+```
+
+[Building locally](building.md) has the details.
+
+## 3. Open a pull request
+
+The pull request builds all images without publishing them. A package which
+doesn't exist in one of the distros fails there.
+
+After the merge the images are published with the tag `next`, and with the next
+[release](workflows.md#release) as `latest`.
+
+## Large projects
+
+Instead of a file, a project can be a directory with several files. They are
+merged, and the names of the files don't matter. nvme-cli keeps its package
+lists separate this way:
+
+```
+config/projects/nvme-cli/
+  images.yaml
+  bundles.yaml
+```
+
+## Different packages for a distro
+
+Use more than one entry with the same `name`, each with its own distros:
+
+```yaml
+images:
+  - name: "myproject-{distro}"
+    description: "myproject CI container ({distro})"
+    bundles: [myproject, docs]
+    distros: [debian]
+
+  - name: "myproject-{distro}"
+    description: "myproject CI container ({distro})"
+    bundles: [myproject]
+    distros: [fedora]
+```
+
+## A VM disk
+
+With `kind: containerdisk` the packages are installed into a VM image:
+
+```yaml
+images:
+  - name: "myproject-{distro}-containerdisk"
+    kind: containerdisk
+    description: "KubeVirt containerDisk for myproject CI ({distro})"
+    bundles: [myproject, kubevirt-runner]
+    distros: [fedora]
+```
+
+The bundle `kubevirt-runner` has the tools for running CI jobs in the VM.
+
+## Cross containers
+
+With `kind: cross` there is one image for each architecture:
+
+```yaml
+images:
+  - name: "myproject-{distro}-cross-{arch}"
+    kind: cross
+    description: "myproject cross build container ({distro}, {arch})"
+    bundles: [cross-tools]
+    foreign_packages: [libssl-dev]
+    distros: [ubuntu]
+    arches: [armhf, s390x]
+
+bundles:
+  cross-tools:
+    ubuntu: [meson, git, pkg-config]
+```
+
+The toolchain is added automatically. `foreign_packages` are installed for the
+target architecture, here as `libssl-dev:armhf` and `libssl-dev:s390x`.

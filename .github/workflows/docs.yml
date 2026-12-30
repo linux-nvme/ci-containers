@@ -1,0 +1,39 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+name: "Docs"
+
+# Build the guide like Read the Docs does. A broken link between the pages or a
+# page missing in the table of contents fails it.
+
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'config/**'
+      - generate
+      - .readthedocs.yaml
+      - .github/workflows/docs.yml
+
+permissions:
+  contents: read
+
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    name: Build the guide
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Install Sphinx
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q -r docs/requirements.txt
+
+      - name: Build the guide
+        run: /tmp/venv/bin/sphinx-build -W --keep-going -b html docs /tmp/guide
