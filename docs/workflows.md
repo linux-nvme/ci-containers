@@ -79,3 +79,92 @@ workflow by hand. It then only lists what it would delete, unless you turn off
 
 An image which is removed from the configuration isn't cleaned up anymore.
 Delete its package on GitHub.
+
+## In another repository
+
+A repository with its own projects calls the workflows of ci-containers. It has
+the projects in the directory `projects/` and four short workflows. The jobs use
+the version of ci-containers which is named after the `@`, so an update of
+ci-containers is an explicit change. For another directory set the input
+`config`.
+
+`.github/workflows/build.yml` publishes the images as `next`:
+
+```yaml
+name: Build
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: build
+  cancel-in-progress: false
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+jobs:
+  images:
+    uses: linux-nvme/ci-containers/.github/workflows/images.yml@v2.0
+    with:
+      publish: true
+```
+
+`.github/workflows/pr.yml` builds them for a pull request:
+
+```yaml
+name: PR build
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  images:
+    uses: linux-nvme/ci-containers/.github/workflows/images.yml@v2.0
+    with:
+      publish: false
+```
+
+`.github/workflows/release.yml` makes a [release](#release). The version, the git
+tag and the release on GitHub are those of this repository:
+
+```yaml
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, e.g. v2.0
+        required: true
+      dry-run:
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  packages: write
+  attestations: read
+jobs:
+  release:
+    uses: linux-nvme/ci-containers/.github/workflows/release.yml@v2.0
+    with:
+      version: ${{ inputs.version }}
+      dry-run: ${{ inputs.dry-run }}
+```
+
+`.github/workflows/cleanup.yml` deletes [old builds](#cleanup):
+
+```yaml
+name: Cleanup
+on:
+  schedule:
+    - cron: "0 0 * * 0"
+permissions:
+  contents: read
+  packages: write
+jobs:
+  cleanup:
+    uses: linux-nvme/ci-containers/.github/workflows/registry.yml@v2.0
+```
+
+To check an attestation of these images, `--repo` is the repository with the
+projects, and `--signer-workflow` is still
+`linux-nvme/ci-containers/.github/workflows/images.yml`.

@@ -34,4 +34,5 @@ jobs:
     name: Images
     uses: ./.github/workflows/images.yml
     with:
+      config: config/projects
       publish: true

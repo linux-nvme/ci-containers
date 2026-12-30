@@ -6,10 +6,13 @@
 ---
 name: "Build an image"
 description: >
-  Prepares an image from the config with ./generate and builds it. Pushes it
+  Prepares an image from the config with generate and builds it. Pushes it
   to ghcr.io if asked to, with signed attestations of how it was built and of
   its packages. This needs the permissions packages, id-token and attestations: write.
 inputs:
+  config:
+    description: "Directory with the projects"
+    required: true
   name:
     description: "Name of the image"
     required: true
@@ -38,15 +41,16 @@ runs:
   using: composite
   steps:
     - name: Install generate dependencies
-      uses: ./.github/actions/apt-install
+      uses: ./.ci-containers/.github/actions/apt-install
       with:
         packages: python3-yaml python3-jinja2
 
     - name: Generate the Dockerfile and what it needs
       shell: bash
       env:
+        CONFIG: ${{ inputs.config }}
         NAME: ${{ inputs.name }}
-      run: ./generate prepare --docker docker --name "${NAME}"
+      run: .ci-containers/generate --config "${CONFIG}" prepare --docker docker --name "${NAME}"
 
     - name: Set up QEMU
       uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -98,7 +102,7 @@ runs:
       env:
         SYFT: ${{ steps.syft.outputs.cmd }}
         SOURCE: ${{ inputs.publish == 'true' && format('registry:{0}@{1}', inputs.url, steps.build.outputs.digest) || format('oci-archive:{0}/image.tar', runner.temp) }}
-      run: scripts/create-sbom.sh "${SOURCE}" "${RUNNER_TEMP}/sbom.json"
+      run: .ci-containers/scripts/create-sbom.sh "${SOURCE}" "${RUNNER_TEMP}/sbom.json"
 
     - name: Attest the packages of the image
       if: ${{ inputs.publish == 'true' && inputs.sbom == 'true' }}

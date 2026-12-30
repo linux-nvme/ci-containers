@@ -138,6 +138,8 @@ class Project:
     """The settings of a project."""
 
     name: str
+    # The GitHub repository with the config of the project.
+    repository: str
     registry: Registry
     labels: dict[str, str]
     tools: dict[str, Tool]
@@ -366,6 +368,7 @@ def _load_project(
         format_text(f"{name}: registry, release_tags", tag, version="1")
     return Project(
         name=name,
+        repository=repository,
         registry=registry,
         labels=labels | data.get("labels", {}),
         tools=tools,
