@@ -35,8 +35,8 @@ strings, so put quotes around something like `"1.0"` or `"yes"`.
 ### version
 
 The version of the format, currently 1. It is needed in each file, also in
-`distros.yaml` and `bundles.yaml`. New optional keys can be added to a version. A change which breaks existing files gets a new
-version.
+`distros.yaml` and `bundles.yaml`. New optional keys can be added to a version. A
+change which breaks existing files gets a new version.
 
 ### images
 
@@ -153,6 +153,33 @@ The templates are written in [Jinja](https://jinja.palletsprojects.com). They ge
 | `image.cross` | The entry of the architecture in `distros.yaml` (only `cross`) |
 | `binaries` | The binaries of the [tools](#tools), they are in `bin/` |
 
-Each template has to end with `{% include "labels.j2" %}`. The labels and the
-Dockerfile of a VM disk are part of ci-containers. A file with the same name in
-`templates/` replaces them.
+A misspelled variable is an error. Each template has to end with
+`{% include "labels.j2" %}`.
+
+`labels.j2`, and `Dockerfile.containerdisk.j2` for the VM disks, are part of
+ci-containers. A file with the same name in `templates/` replaces them.
+
+## Keep it up to date
+
+The commit of the repository says what is in an image: the base images, the
+templates and the packages. An update of ci-containers doesn't change them. So there
+are two kinds of updates:
+
+| Update | How |
+|---|---|
+| ci-containers: the workflows and `generate` | Dependabot opens a pull request |
+| The distros, templates and scripts | Change them in the repository |
+
+For a new version of a distro, change its base images in `distros.yaml`, for Fedora
+both `container` and `containerdisk`. A `vm_image` also needs the checksum of the
+new image. The pull request builds the images and shows whether a package was
+renamed or removed.
+
+ci-containers keeps the files in `examples/` up to date and builds them for each
+change. To see what is different there, with both repositories next to each other:
+
+```
+diff -ru templates ../ci-containers/examples/templates
+diff -ru containerdisks ../ci-containers/examples/containerdisks
+diff -u distros.yaml ../ci-containers/examples/distros.yaml
+```

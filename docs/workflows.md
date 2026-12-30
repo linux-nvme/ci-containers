@@ -3,7 +3,7 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Workflows
 
-A repository with projects has four short workflows. They call those of
+A repository with a configuration has four short workflows. They call those of
 ci-containers, which do the work:
 
 | Workflow | Calls | |
@@ -198,5 +198,6 @@ ci-containers publishes no images. Its pull requests build the
 have an image for each distro, kind and architecture. `check.yml` lints and tests
 `generate` and the shell scripts, `docs.yml` builds this guide.
 
-A release is only a git tag with a release on GitHub. The repositories with
-projects use it once they update the version in their workflows.
+A release is only a git tag with a release on GitHub. The other repositories use it
+once they update the version in their workflows. It has the workflows and
+`generate`, but not the base images, templates and packages of their images.

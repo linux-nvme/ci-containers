@@ -3,10 +3,22 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Adding a project
 
-The images of a project are in a repository of its own: the distros, a file with
-the package lists, and four short workflows which call those of ci-containers.
-Several projects can share one, like
-[linux-nvme/containers](https://github.com/linux-nvme/containers).
+The images of a project are in a repository of its own. Several projects can
+share one, like [linux-nvme/containers](https://github.com/linux-nvme/containers).
+In the end it has these files:
+
+```
+.github/
+  dependabot.yml      updates of ci-containers
+  workflows/          four short workflows, they call those of ci-containers
+.gitignore            build/ and bin/, which generate creates
+distros.yaml          the base images
+bundles.yaml          packages for several projects, optional
+templates/            the Dockerfile of each distro
+containerdisks/       how the packages get into a VM disk, only for VM disks
+projects/
+  myproject.yaml      the images and their packages
+```
 
 ## 1. Copy the distros
 
@@ -16,11 +28,14 @@ ci-containers checked out next to the new repository:
 
 ```
 cp -r ../ci-containers/examples/{distros.yaml,bundles.yaml,templates,containerdisks} .
+printf '/build/\n/bin/\n' > .gitignore
 ```
 
 Remove the distros you don't need from `distros.yaml` and `templates/`. For
 containers only, `bundles.yaml` and `containerdisks/` aren't needed. The files are
 yours from then on, change them as you like.
+[Keep them up to date](configuration.md#keep-it-up-to-date) describes how to get
+later changes.
 
 ## 2. Write the package lists
 
@@ -87,7 +102,8 @@ has all kinds of images, and a tool which is built from source.
 
 ## 4. Add the workflows
 
-Copy the four files from [Set up a repository](workflows.md#set-up-a-repository).
+Copy the four workflows and `dependabot.yml` from
+[Set up a repository](workflows.md#set-up-a-repository).
 With the first push to `main` the images are published with the tag `next`, at
 `ghcr.io/<owner>/<repository>/<image name>`. Make the new packages public if they
 aren't.

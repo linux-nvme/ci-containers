@@ -57,7 +57,7 @@ gh attestation verify oci://ghcr.io/linux-nvme/containers/nvme-cli-debian:latest
     --source-ref refs/heads/main
 ```
 
-`--repo` is the repository with the package lists. The signer is ci-containers,
+`--repo` is the repository with the configuration of the images. The signer is ci-containers,
 which has the workflow.
 
 The containers also have a signed list of their packages with the exact versions
