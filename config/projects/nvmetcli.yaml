@@ -10,12 +10,14 @@ images:
     description: "nvmetcli CI container ({distro})"
     bundles: [nvmetcli]
     distros: [debian, fedora, tumbleweed]
+    cleanup: false
 
   - name: "nvmetcli-{distro}-containerdisk"
     kind: containerdisk
     description: "KubeVirt containerDisk for nvmetcli CI ({distro})"
     bundles: [nvmetcli, kubevirt-runner]
     distros: [debian, fedora, tumbleweed]
+    cleanup: false
 
 bundles:
   nvmetcli:

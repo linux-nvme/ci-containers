@@ -11,12 +11,14 @@ images:
     description: "KubeVirt containerDisk for blktests CI ({distro})"
     bundles: [blktests, kubevirt-runner]
     distros: [fedora]
+    cleanup: false
 
   # The released VM image as is.
   - name: "blktests-{distro}-containerdisk"
     kind: containerdisk
     description: "KubeVirt containerDisk for blktests CI ({distro})"
     distros: [freebsd]
+    cleanup: false
 
 bundles:
   blktests:

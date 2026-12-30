@@ -36,7 +36,7 @@ BUILD_DIR = Path("build")
 
 # Keys of an image in the config, for all kinds and for each kind.
 IMAGE_KEYS = {"name", "kind", "description", "bundles", "distros",
-              "release_tags"}
+              "release_tags", "cleanup"}
 KIND_KEYS = {
     "container": {"tool"},
     "cross": {"arches", "foreign_packages"},
@@ -99,6 +99,7 @@ class Image:
     vm_image: dict = field(default_factory=dict)
     tool: str = ""
     release_tags: list = field(default_factory=list)
+    cleanup: bool = True
 
     @property
     def build_dir(self):
@@ -214,7 +215,8 @@ class Config:
                      base_image=base.get(base_key, ""), cross=cross,
                      vm_image=vm_image, tool=spec.get("tool", ""),
                      release_tags=spec.get("release_tags",
-                                           self.registry["release_tags"]))
+                                           self.registry["release_tags"]),
+                     cleanup=spec.get("cleanup", True))
 
     def _check(self):
         names = [i.name for i in self.images]
@@ -398,6 +400,14 @@ def cmd_matrix(config, args):
     print(json.dumps({stage: {"include": jobs} for stage, jobs in matrix.items()}))
 
 
+def cmd_cleanup(config, args):
+    cleanup = config.registry["cleanup"]
+    print(f"account={config.registry['account']}")
+    print(f"image-names={' '.join(i.name for i in config.images if i.cleanup)}")
+    print(f"image-tags={' '.join('!' + t for t in cleanup['keep_tags'])}")
+    print(f"cut-off={cleanup['cut_off']}")
+
+
 # ----------------------------------------------------------------------
 # CLI
 # ----------------------------------------------------------------------
@@ -444,6 +454,7 @@ def build_parser(config):
     p = add("matrix", cmd_matrix, "Print the GitHub Actions job matrices as JSON.")
     p.add_argument("--version", default="",
                    help="Version of the release, for the tags of the images")
+    add("cleanup", cmd_cleanup, "Print the inputs of the GHCR cleanup action.")
     return parser
 
 
