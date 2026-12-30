@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+"""Loading and checking the config."""
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ci_containers.config import Kind, github_repository, load_config
+from ci_containers.errors import Error
+
+from .conftest import LoadProject, image, tool, write_yaml
+
+
+def test_container(load_project: LoadProject) -> None:
+    config = load_project(images=[image(bundles=["base", "extra"])])
+    (img,) = config.images
+    assert img.name == "proj-debian"
+    assert img.kind is Kind.CONTAINER
+    assert img.base_image == "debian:13"
+    # "make" is in both bundles.
+    assert img.packages == ["git", "make", "jq"]
+    assert img.context == Path()
+    assert img.dockerfile == Path("build/proj-debian/Dockerfile")
+
+
+def test_cross(load_project: LoadProject) -> None:
+    spec = image(
+        name="{distro}-{arch}",
+        kind="cross",
+        bundles=["base"],
+        foreign_packages=["libc-dev"],
+        distros=["ubuntu"],
+        arches=["ppc64le"],
+    )
+    (img,) = load_project(images=[spec]).images
+    assert img.name == "ubuntu-ppc64le"
+    assert img.base_image == "ubuntu:noble"
+    assert img.packages == ["git", "gcc-ppc64le", "libc-dev:ppc64el"]
+
+
+def test_containerdisk(load_project: LoadProject) -> None:
+    spec = image(kind="containerdisk", bundles=["base"])
+    (img,) = load_project(images=[spec]).images
+    assert img.base_image == "disks/debian:13"
+    assert img.disk == "debian-proj.qcow2"
+    assert img.context == Path("build/proj-debian")
+
+
+def test_vm_image(load_project: LoadProject) -> None:
+    spec = image(kind="containerdisk", distros=["freebsd"])
+    (img,) = load_project(images=[spec]).images
+    assert img.packages == []
+    assert img.vm_image_url == "https://example.org/15.xz"
+
+
+def test_local_tag_has_no_dot(load_project: LoadProject) -> None:
+    (img,) = load_project(images=[image(name="a.b")]).images
+    assert img.local_tag == "ci:a-b"
+
+
+def test_staging_image_is_shared(load_project: LoadProject) -> None:
+    config = load_project(
+        images=[image(name="one", tools=["t"]), image(name="two", tools=["t"])],
+        tools={"t": tool(bundles=["extra"])},
+    )
+    assert [i.name for i in config.images] == ["one", "two", "t-debian-staging"]
+    one, two, staging = config.images
+    assert staging.staging
+    assert staging.packages == ["make", "jq"]
+    assert one.binaries == ["t"]
+    for img in one, two:
+        assert [i for _, i in config.staging_images(img)] == [staging]
+
+
+def test_project_defaults(load_project: LoadProject) -> None:
+    project = load_project().projects["proj"]
+    assert project.registry.url == "ghcr.io/owner"
+    assert project.registry.tags == ["next"]
+    assert project.registry.release_tags == ["{version}", "latest"]
+    assert project.labels["org.opencontainers.image.vendor"] == "Owner"
+    assert (
+        project.labels["org.opencontainers.image.source"]
+        == "https://github.com/Owner/repo"
+    )
+
+
+def test_project_overrides(load_project: LoadProject) -> None:
+    config = load_project(
+        registry={"url": "quay.io/me", "tags": ["main"]},
+        labels={"org.opencontainers.image.vendor": "Me", "extra": "x"},
+        images=[image()],
+    )
+    project = config.projects["proj"]
+    assert config.images[0].url == "quay.io/me/proj-debian"
+    assert project.registry.tags == ["main"]
+    assert project.registry.cleanup_after == "1w"
+    assert project.labels["org.opencontainers.image.vendor"] == "Me"
+    assert project.labels["extra"] == "x"
+
+
+def test_project_directory(config_dir: Path) -> None:
+    """The files of a directory are merged."""
+    directory = config_dir / "projects/proj"
+    directory.mkdir()
+    write_yaml(directory / "a.yaml", {"version": 1, "images": [image(name="a")]})
+    write_yaml(
+        directory / "b.yaml",
+        {
+            "version": 1,
+            "images": [image(name="b", bundles=["own"])],
+            "bundles": {"own": {"debian": ["vim"]}},
+        },
+    )
+    config = load_config(config_dir)
+    assert [i.name for i in config.images] == ["a", "b"]
+    assert config.images[1].packages == ["vim"]
+
+
+@pytest.mark.parametrize(
+    ("project", "message"),
+    [
+        ({"version": 2}, "needs 'version: 1'"),
+        ({"imags": []}, "unknown key 'imags'"),
+        ({"registry": {"uri": "x"}}, "unknown key 'uri' in registry"),
+        ({"bundles": {"base": {}}}, "bundle 'base' already defined"),
+        ({"tools": {"t": {"script": "x"}}}, "tool 't' needs the keys"),
+        ({"images": [image(kind="vm")]}, "unknown kind 'vm'"),
+        ({"images": [image(arches=["x"])]}, "unknown key 'arches' for kind container"),
+        ({"images": [{"name": "x"}]}, "'description' is missing"),
+        ({"images": [image(kind="cross")]}, "'arches' is missing"),
+        ({"images": [image(distros=["arch"])]}, "unknown distro 'arch'"),
+        ({"images": [image(bundles=["nope"])]}, "no bundle 'nope'"),
+        (
+            {"images": [image(bundles=["extra"], distros=["fedora"])]},
+            "no bundle 'extra' for distro 'fedora'",
+        ),
+        (
+            {"images": [image(kind="cross", arches=["ppc64le"])]},
+            "has no cross arch 'ppc64le'",
+        ),
+        (
+            {"images": [image(kind="containerdisk", distros=["fedora"])]},
+            "has no 'containerdisk' image",
+        ),
+        ({"images": [image(distros=["freebsd"])]}, "has no 'container' image"),
+        ({"images": [image(name="{foo}")]}, "unknown placeholder 'foo'"),
+        ({"images": [image(tools=["t"])]}, "unknown tool 't'"),
+        ({"images": [image(), image()]}, "'proj-debian' is defined more than once"),
+        (
+            {
+                "images": [image(tools=["t", "u"])],
+                "tools": {"t": tool(), "u": tool()},
+            },
+            "two tools have the same binary",
+        ),
+    ],
+)
+def test_invalid_project(
+    load_project: LoadProject, project: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(Error, match=message):
+        load_project(**project)
+
+
+def test_vm_image_with_bundles(config_dir: Path, load_project: LoadProject) -> None:
+    write_yaml(config_dir / "bundles.yaml", {"bundles": {"base": {"freebsd": ["git"]}}})
+    spec = image(kind="containerdisk", distros=["freebsd"], bundles=["base"])
+    with pytest.raises(Error, match="can't install bundles into the VM image"):
+        load_project(images=[spec])
+
+
+def test_duplicate_key(config_dir: Path) -> None:
+    path = config_dir / "projects/proj.yaml"
+    path.write_text("version: 1\nlabels: {a: x, a: y}\n", encoding="utf-8")
+    with pytest.raises(Error, match="duplicate key 'a'"):
+        load_config(config_dir)
+
+
+def test_key_in_two_files(config_dir: Path) -> None:
+    write_yaml(config_dir / "more.yaml", {"bundles": {"base": {}}})
+    with pytest.raises(Error, match="'base' already defined in bundles"):
+        load_config(config_dir)
+
+
+def test_file_and_directory(config_dir: Path) -> None:
+    (config_dir / "projects/proj").mkdir()
+    write_yaml(config_dir / "projects/proj.yaml", {"version": 1})
+    with pytest.raises(Error, match="both a file and a directory"):
+        load_config(config_dir)
+
+
+@pytest.mark.parametrize(
+    "remote",
+    [
+        "git@github.com:me/tool.git",
+        "https://github.com/me/tool",
+        "https://github.com/me/tool.git",
+    ],
+)
+def test_repository_from_remote(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, remote: str
+) -> None:
+    monkeypatch.delenv("GITHUB_REPOSITORY")
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    with pytest.raises(Error, match="set GITHUB_REPOSITORY"):
+        github_repository()
+    subprocess.run(["git", "remote", "add", "origin", remote], check=True)
+    assert github_repository() == "me/tool"

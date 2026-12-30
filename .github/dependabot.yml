@@ -17,3 +17,13 @@ updates:
       - dependency-name: "*"
         update-types:
           - "version-update:semver-patch"
+
+  # The linters and pytest in pyproject.toml.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-patch"

@@ -1,0 +1,60 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+name: "Python"
+
+# Lint and test ./generate. The images are built by the "PR build" workflow.
+
+on:
+  pull_request:
+    paths:
+      - generate
+      - pyproject.toml
+      - 'src/**'
+      - 'tests/**'
+      - 'docs/conf.py'
+      # The tests load the config and render all Dockerfiles.
+      - 'config/**'
+      - 'templates/**'
+      - .github/workflows/python.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    name: Lint and test
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Install the tools
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q -U pip
+          /tmp/venv/bin/pip install -q --group dev jinja2 pyyaml
+          echo /tmp/venv/bin >> "$GITHUB_PATH"
+
+      - name: Lint
+        run: ruff check --output-format github
+
+      - name: Check the format
+        if: ${{ !cancelled() }}
+        run: ruff format --check --diff
+
+      - name: Check the types
+        if: ${{ !cancelled() }}
+        run: mypy
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: pytest

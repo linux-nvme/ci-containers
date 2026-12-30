@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+"""The commands, with the config of this repository."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from ci_containers import build, cli
+from ci_containers.config import Image, load_config
+
+CONFIG = load_config(cli.ROOT / cli.CONFIG_DIR)
+
+
+@pytest.fixture(autouse=True)
+def _cwd(monkeypatch: pytest.MonkeyPatch) -> None:
+    """main() changes the directory, go back after each test."""
+    monkeypatch.chdir(cli.ROOT)
+
+
+@pytest.fixture
+def docker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """Write to a temporary directory and log the calls of Docker."""
+    log = tmp_path / "docker.log"
+    script = tmp_path / "docker"
+    script.write_text(
+        f'#!/bin/sh\necho "$*" >> "{log}"\n[ "$1" != create ] || echo cid\n'
+        f'[ "$1" != "$FAIL" ] || exit 3\n',
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("DOCKER", str(script))
+    monkeypatch.setattr("ci_containers.config.BUILD_DIR", tmp_path / "build")
+    monkeypatch.setattr(build, "BIN_DIR", tmp_path / "bin")
+    return log
+
+
+def calls(log: Path) -> list[str]:
+    """The Docker commands, without their arguments."""
+    lines = log.read_text(encoding="utf-8").splitlines()
+    return [line.split()[0] for line in lines]
+
+
+@pytest.mark.parametrize("image", CONFIG.images, ids=lambda image: image.name)
+def test_render(image: Image) -> None:
+    text = build.render(image)
+    assert f'org.opencontainers.image.title="{image.name}"' in text
+    lines = [line.strip(" \\") for line in text.splitlines()]
+    if image.kind != "containerdisk":
+        assert f"FROM {image.base_image}" in lines
+        assert set(image.packages) <= set(lines)
+    for binary in image.binaries:
+        assert f"bin/{binary} " in text
+
+
+def test_scripts_exist() -> None:
+    for project in CONFIG.projects.values():
+        for tool in project.tools.values():
+            assert (cli.ROOT / tool.script).is_file()
+
+
+def test_list(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["list", "--project", "nvmetcli", "--kind", "container"]) == 0
+    names = [line.split()[0] for line in capsys.readouterr().out.splitlines()]
+    assert names == ["nvmetcli-debian", "nvmetcli-fedora", "nvmetcli-tumbleweed"]
+
+
+def test_list_hides_staging(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["list"]) == 0
+    assert "staging" not in capsys.readouterr().out
+
+
+def test_no_match(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["list", "--name", "nope"]) == 1
+    assert capsys.readouterr().err == "error: no image matches the given options\n"
+
+
+@pytest.mark.parametrize("command", ["matrix", "cleanup"])
+def test_matrix_is_one_line(command: str, capsys: pytest.CaptureFixture[str]) -> None:
+    """The workflows write it to $GITHUB_OUTPUT."""
+    assert cli.main([command]) == 0
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1
+    assert json.loads(out)
+
+
+def test_build(docker: Path) -> None:
+    assert cli.main(["build", "--name", "fedora"]) == 0
+    assert calls(docker) == ["build"]
+    assert (docker.parent / "build/fedora/Dockerfile").is_file()
+
+
+def test_build_with_tool(docker: Path) -> None:
+    """The staging image first, then the tool, then the image."""
+    assert cli.main(["build", "--name", "debian"]) == 0
+    assert calls(docker) == [
+        "build",
+        "create",
+        "cp",
+        "start",
+        "cp",
+        "cp",
+        "rm",
+        "build",
+    ]
+
+
+def test_build_no_tools(docker: Path) -> None:
+    assert cli.main(["build", "--no-tools", "--name", "debian"]) == 0
+    assert calls(docker) == ["build"]
+
+
+def test_tool_no_image(docker: Path) -> None:
+    assert cli.main(["tool", "--no-image", "muon", "debian"]) == 0
+    assert calls(docker) == ["create", "cp", "start", "cp", "cp", "rm"]
+
+
+def test_failed_tool(docker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The exit code is that of Docker, and the container is removed."""
+    monkeypatch.setenv("FAIL", "start")
+    assert cli.main(["tool", "--no-image", "muon", "debian"]) == 3
+    assert calls(docker) == ["create", "cp", "start", "rm"]
+
+
+def test_docker_missing(docker: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["build", "--docker", "no-such-cmd", "--name", "fedora"]) == 1
+    assert "no-such-cmd" in capsys.readouterr().err
+
+
+def test_launcher(tmp_path: Path) -> None:
+    """./generate works from any directory."""
+    result = subprocess.run(
+        [sys.executable, cli.ROOT / "generate", "list", "--name", "fedora"],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert result.stdout.startswith("fedora ")

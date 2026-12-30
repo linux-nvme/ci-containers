@@ -25,6 +25,7 @@ package = false
 [dependency-groups]
 dev = [
     "mypy==2.5.0",
+    "pytest==9.2.0",
     "ruff==0.17.8",
     "types-pyyaml==6.0.12.20261230",
 ]
@@ -38,6 +39,7 @@ extend-select = [
     "B",    # likely bugs
     "C4",   # comprehensions
     "I",    # order of the imports
+    "PT",   # pytest style
     "PTH",  # pathlib instead of os.path
     "RUF",
     "SIM",  # simplifications
@@ -50,6 +52,10 @@ extend-select = [
 "generate" = ["E402"]
 
 [tool.mypy]
-files = ["src"]
+files = ["src", "tests"]
 mypy_path = "src"
 strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
