@@ -19,6 +19,8 @@ on:
       - 'scripts/**'
       # The tests render its Dockerfiles. It also has scripts.
       - 'examples/**'
+      # The tests run its example.
+      - README.md
       - .github/workflows/check.yml
 
 permissions:

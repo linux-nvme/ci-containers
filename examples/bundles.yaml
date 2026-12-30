@@ -7,7 +7,7 @@
 
 version: 1
 
-# Bundles for all projects. The bundles of a single project are in its config.
+# Bundles for all projects. Those of a single project are in its file in projects/.
 bundles:
   # The packages blktests-ci needs to set up a VM, e.g. nvme-cli to prepare the
   # NVMe drives. It installs what is missing at each boot, see vm-init.sh.j2 there.

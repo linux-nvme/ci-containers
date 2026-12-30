@@ -7,8 +7,47 @@
 Build, publish and release containers and VM disks for continuous integration
 from simple package lists.
 
-A project has a repository with the configuration of its images. It lists the
-packages for each distro:
+A project has a repository with the configuration of its images. This is a complete
+one, for a container with Debian and one with Fedora. It has four files.
+
+`distros.yaml`, the base images:
+
+```yaml
+version: 1
+
+distros:
+  debian:
+    container: "debian:trixie-slim"
+  fedora:
+    container: "fedora:45"
+```
+
+`templates/Dockerfile.debian.j2`, the Dockerfile for Debian:
+
+```dockerfile
+FROM {{ image.base_image }}
+
+RUN apt-get update && \
+    apt-get install --no-install-recommends -y {{ image.packages | join(" ") }} && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+{% include "labels.j2" %}
+```
+
+`templates/Dockerfile.fedora.j2`, the one for Fedora:
+
+```dockerfile
+FROM {{ image.base_image }}
+
+RUN dnf install -y {{ image.packages | join(" ") }} && \
+    dnf clean all
+
+WORKDIR /build
+{% include "labels.j2" %}
+```
+
+`projects/myproject.yaml`, the images and their packages:
 
 ```yaml
 version: 1
@@ -25,11 +64,20 @@ bundles:
     fedora: [gcc, git, openssl-devel]
 ```
 
-The base images and a Dockerfile template for each distro are in the same
-repository, so it has everything which decides what is in an image. Start with
-those of the [examples](examples): containers for Debian, Fedora, openSUSE
-Tumbleweed and Alpine, cross containers based on Ubuntu, and VM disks for
-KubeVirt.
+`labels.j2` is part of ci-containers. With ci-containers checked out next to the
+repository, this builds one of the images. It needs Python 3.12 or newer with PyYAML
+and Jinja2, and Docker or Podman:
+
+```
+../ci-containers/generate build --name myproject-debian
+```
+
+Everything which decides what is in an image is in this repository. An update of
+ci-containers doesn't change it.
+
+The [examples](examples) have more to copy from: templates which also set the
+locale and add tools built from source, openSUSE Tumbleweed and Alpine, cross
+containers based on Ubuntu, and VM disks for KubeVirt.
 
 ci-containers does the rest with GitHub workflows, which the repository calls:
 
@@ -44,8 +92,7 @@ of the Linux NVMe projects. To start with your own, see
 
 ## Try it
 
-The [examples](examples) have all kinds of images. This needs Python 3 with PyYAML
-and Jinja2, and Docker or Podman:
+The [examples](examples) have all kinds of images. In ci-containers itself:
 
 ```
 ./generate --config examples list
