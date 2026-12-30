@@ -5,7 +5,7 @@
 # Author: Dennis Maisenbacher <dennis.maisenbacher@wdc.com>
 #
 # A containerDisk is just the VM disk in /disk, owned by UID 107 (qemu). The
-# build context is the directory holding the customized qcow2 ({{ variant }}/build).
+# build context is the directory holding the customized qcow2 ({{ image.build_dir }}).
 FROM scratch
-COPY --chown=107:107 {{ distro }}-{{ variant }}.qcow2 /disk/{{ distro }}-{{ variant }}.qcow2
+COPY --chown=107:107 {{ image.disk }} /disk/{{ image.disk }}
 {% include "labels.j2" %}

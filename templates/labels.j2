@@ -8,11 +8,10 @@ Author: Daniel Wagner <wagi@monom.org>
 Set all of these: images inherit the labels of their base image, e.g.
 Tumbleweed sets its own title, source, url and vendor.
 #}
-{% if image %}
 
-LABEL org.opencontainers.image.title="{{ image }}" \
-      org.opencontainers.image.description="{{ description }}" \
-      org.opencontainers.image.source="https://github.com/linux-nvme/ci-containers" \
-      org.opencontainers.image.url="https://github.com/linux-nvme/ci-containers" \
-      org.opencontainers.image.vendor="linux-nvme"
-{% endif %}
+LABEL org.opencontainers.image.title="{{ image.name }}" \
+      org.opencontainers.image.description="{{ image.description }}"
+{%- for key, value in labels.items() %} \
+      {{ key }}="{{ value }}"
+{%- endfor %}
+

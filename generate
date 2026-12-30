@@ -7,590 +7,450 @@
 """
 ci-containers build tool.
 
-Single entry point for everything that used to be spread across the
-Makefile and build-all.sh: rendering Dockerfiles from ci-containers.yaml +
-templates/, building the resulting images, and smoke-building every main
-Dockerfile with stand-in muon/samu binaries.
+Renders the Dockerfiles from config/ and templates/ and builds the images.
+What to build is only in config/, see README.md. This script knows the kinds
+of images, but nothing about the projects:
 
-Subcommands:
-  render    Render one Dockerfile from a template (low-level; used
-            internally by `generate`/`build` and by scripts/build-containerdisk.sh).
-            Also the default when no subcommand is given, for backward
-            compatibility with existing callers.
-  generate  Render Dockerfiles for the main/staging/nvmetcli/containerdisk
-            targets.
-  build     Generate (unless --no-generate) then `docker build` images for
-            those same targets.
-  all       generate --target all, then build --target main,staging,nvmetcli
-            (mirrors the old `make all`).
-  matrix    Print the GitHub Actions job matrices as JSON, so the workflows
-            don't need their own copy of the distro/arch/variant lists.
-  smoke     Stand in dummy bin/muon + bin/samu, then `docker buildx build`
-            every main/Dockerfile.* found on disk (mirrors build-all.sh).
+  container      a container with the packages of its bundles
+  cross          the same with a cross toolchain, one for each arch
+  containerdisk  a KubeVirt VM disk
 
-Run `./generate <subcommand> --help` for the options of each.
+Run `./generate <subcommand> --help` for the options of each subcommand.
 """
 
 import argparse
-import glob
 import json
 import os
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 
-CONFIG_FILE = "ci-containers.yaml"
-TEMPLATE_DIR = "templates"
+CONFIG_DIR = Path("config")
+TEMPLATE_DIR = Path("templates")
+BUILD_DIR = Path("build")
 
-# Tooling every KubeVirt containerDisk needs on top of its own variant bundle.
-CONTAINERDISK_EXTRA_BUNDLES = ["kubevirt-runner"]
-
-DUMMY_TOOL_SCRIPTS = {
-    "samu": "dummy samu",
-    "muon": "dummy muon",
+# Keys of an image in the config, for all kinds and for each kind.
+IMAGE_KEYS = {"name", "kind", "description", "bundles", "distros",
+              "release_tags"}
+KIND_KEYS = {
+    "container": {"tool"},
+    "cross": {"arches", "foreign_packages"},
+    "containerdisk": set(),
 }
 
 
+def die(msg):
+    sys.exit(f"error: {msg}")
+
+
 # ----------------------------------------------------------------------
-# Shared helpers
+# Config
 # ----------------------------------------------------------------------
 
-def load_config():
-    with open(CONFIG_FILE, "r") as f:
-        return yaml.safe_load(f)
+class Loader(yaml.SafeLoader):
+    """SafeLoader which rejects duplicate keys instead of using the last one."""
+
+    def construct_mapping(self, node, deep=False):
+        keys = [self.construct_object(k, deep=True) for k, _ in node.value]
+        for key in keys:
+            if keys.count(key) > 1:
+                die(f"{node.start_mark.name}: duplicate key '{key}'")
+        return super().construct_mapping(node, deep)
 
 
-# What to build comes from ci-containers.yaml, see the comments there.
-
-def main_distros(config):
-    """Distros of the main and the staging images."""
-    return config["targets"]["main"]
-
-
-def nvmetcli_distros(config):
-    return config["targets"]["nvmetcli"]
-
-
-def foreign_distros(config):
-    """containerDisk distros using a released VM image as is."""
-    return list(config["freebsd_images"])
-
-
-# Names the images are published under, ghcr.io/linux-nvme/<name>.
-
-def main_image(distro):
-    return distro
-
-
-def staging_image(distro):
-    return f"{distro}.staging"
+def load_files(files, allowed):
+    """Load and merge YAML files. Lists are joined, keys must be unique."""
+    merged = {}
+    for path in files:
+        with open(path) as f:
+            data = yaml.load(f, Loader) or {}
+        for key, value in data.items():
+            if key not in allowed:
+                die(f"{path}: unknown key '{key}'")
+            if key not in merged:
+                merged[key] = value
+            elif isinstance(value, list):
+                merged[key] = merged[key] + value
+            else:
+                for name in value:
+                    if name in merged[key]:
+                        die(f"{path}: '{name}' already defined in {key}")
+                merged[key] = {**merged[key], **value}
+    return merged
 
 
-def nvmetcli_image(distro):
-    return f"nvmetcli-{distro}"
+@dataclass
+class Image:
+    """One image to build, everything from the config resolved."""
+    project: str
+    kind: str
+    distro: str
+    name: str
+    description: str
+    packages: list
+    base_image: str = ""
+    arch: str = ""
+    cross: dict = field(default_factory=dict)
+    vm_image: dict = field(default_factory=dict)
+    tool: str = ""
+    release_tags: list = field(default_factory=list)
+
+    @property
+    def build_dir(self):
+        return BUILD_DIR / self.name
+
+    @property
+    def dockerfile(self):
+        return self.build_dir / "Dockerfile"
+
+    @property
+    def local_tag(self):
+        return f"ci:{self.name.replace('.', '-')}"
+
+    @property
+    def disk(self):
+        """File name of the VM disk of a containerDisk."""
+        return f"{self.distro}-{self.project}.qcow2"
+
+    @property
+    def context(self):
+        return self.build_dir if self.kind == "containerdisk" else Path(".")
 
 
-def cross_image(distro, arch):
-    return f"{distro}-cross-{arch}"
+class Config:
+    def __init__(self):
+        common = load_files(sorted(CONFIG_DIR.glob("*.yaml")),
+                            {"registry", "labels", "distros", "bundles"})
+        self.registry = common["registry"]
+        self.labels = common["labels"]
+        self.distros = common["distros"]
+        self.bundles = common["bundles"]
+        self.tools = {}
+        self.images = []
+        self.projects = []
+
+        # A project is either a file or a directory with files.
+        for path in sorted((CONFIG_DIR / "projects").iterdir()):
+            files = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
+            self._load_project(path.stem, files)
+        self._check()
+
+    def _load_project(self, project, files):
+        if project in self.projects:
+            die(f"{project}: both a file and a directory")
+        self.projects.append(project)
+
+        data = load_files(files, {"images", "bundles", "tools"})
+        bundles = data.get("bundles", {})
+        for kind, new, known in (("bundle", bundles, self.bundles),
+                                 ("tool", data.get("tools", {}), self.tools)):
+            for name in new:
+                if name in known:
+                    die(f"{project}: {kind} '{name}' already defined")
+        self.tools.update(data.get("tools", {}))
+
+        for spec in data.get("images", []):
+            self._add_images(project, spec, {**self.bundles, **bundles})
+
+    def _add_images(self, project, spec, bundles):
+        where = f"{project}: image '{spec.get('name')}'"
+        kind = spec.get("kind", "container")
+        if kind not in KIND_KEYS:
+            die(f"{where}: unknown kind '{kind}'")
+        for key in spec:
+            if key not in IMAGE_KEYS | KIND_KEYS[kind]:
+                die(f"{where}: unknown key '{key}' for kind {kind}")
+        required = ["name", "description", "distros"]
+        for key in required + (["arches"] if kind == "cross" else []):
+            if key not in spec:
+                die(f"{where}: '{key}' is missing")
+
+        for distro in spec["distros"]:
+            if distro not in self.distros:
+                die(f"{where}: unknown distro '{distro}'")
+            for arch in spec.get("arches", [""]):
+                self.images.append(
+                    self._image(where, project, kind, spec, bundles, distro, arch))
+
+    def _image(self, where, project, kind, spec, bundles, distro, arch):
+        base = self.distros[distro]
+        packages = []
+        for bundle in spec.get("bundles", []):
+            if distro not in bundles.get(bundle, {}):
+                die(f"{where}: no bundle '{bundle}' for distro '{distro}'")
+            packages += bundles[bundle][distro]
+        packages = list(dict.fromkeys(packages))
+
+        cross = {}
+        vm_image = base.get("vm_image", {}) if kind == "containerdisk" else {}
+        if kind == "cross":
+            if arch not in base.get("cross", {}):
+                die(f"{where}: distro '{distro}' has no cross arch '{arch}'")
+            cross = base["cross"][arch]
+            packages += cross["packages"]
+            packages += [f"{p}:{cross['dpkg_arch']}"
+                         for p in spec.get("foreign_packages", [])]
+        if vm_image and packages:
+            die(f"{where}: can't install bundles into the VM image of '{distro}'")
+
+        base_key = "containerdisk" if kind == "containerdisk" else "container"
+        if not vm_image and base_key not in base:
+            die(f"{where}: distro '{distro}' has no '{base_key}' image")
+
+        names = {"distro": distro, "arch": arch}
+        try:
+            name = spec["name"].format(**names)
+            description = spec["description"].format(**names)
+        except KeyError as e:
+            die(f"{where}: unknown placeholder {e}")
+
+        return Image(project=project, kind=kind, distro=distro, arch=arch,
+                     name=name, description=description, packages=packages,
+                     base_image=base.get(base_key, ""), cross=cross,
+                     vm_image=vm_image, tool=spec.get("tool", ""),
+                     release_tags=spec.get("release_tags",
+                                           self.registry["release_tags"]))
+
+    def _check(self):
+        names = [i.name for i in self.images]
+        for image in self.images:
+            if names.count(image.name) > 1:
+                die(f"image '{image.name}' is defined more than once")
+            if image.tool:
+                if image.tool not in self.tools:
+                    die(f"image '{image.name}': unknown tool '{image.tool}'")
+                builder = self.tool_image(image.tool, image.distro)
+                if builder not in names:
+                    die(f"image '{image.name}': no image '{builder}' "
+                        f"to build '{image.tool}'")
+
+    def tool_image(self, tool, distro):
+        """Name of the image which builds the tool for `distro`."""
+        return self.tools[tool]["image"].format(distro=distro)
+
+    def url(self, name):
+        return f"{self.registry['url']}/{name}"
 
 
-def containerdisk_image(distro, variant):
-    return f"{variant}-{distro}-containerdisk"
-
-
-def build_package_list(config, distro, bundle_list):
-    packages = []
-
-    for bundle in bundle_list:
-        if bundle not in config["bundles"]:
-            sys.exit(f"Unknown bundle: {bundle}")
-
-        bundle_block = config["bundles"][bundle]
-
-        if distro not in bundle_block:
-            sys.exit(f"Bundle '{bundle}' not defined for distro '{distro}'")
-
-        packages.extend(bundle_block[distro])
-
-    # Deduplicate while preserving order
-    seen = set()
-    deduped = []
-    for pkg in packages:
-        if pkg not in seen:
-            deduped.append(pkg)
-            seen.add(pkg)
-
-    return deduped
-
-
-def render_dockerfile(config, *, distro, bundles, features=(), template=None,
-                       base_images="base_images", variant="", output, extra=None,
-                       image="", description=""):
-    """Render one Dockerfile and write it to `output`. Returns the path written.
-
-    `image` is the name the image is published under; it and `description`
-    end up in the image labels (templates/labels.j2). No labels without it.
-    """
-    bundle_list = bundles if isinstance(bundles, list) else \
-        [b.strip() for b in bundles.split(",")]
-    feature_list = list(features) if not isinstance(features, str) else \
-        [f.strip() for f in features.split(",") if f.strip()]
-
-    packages = build_package_list(config, distro, bundle_list)
-    base_image = config[base_images][distro] if base_images else ""
-
-    env = Environment(
-        loader=FileSystemLoader(TEMPLATE_DIR),
-        trim_blocks=True,
-        lstrip_blocks=True,
-    )
-    template_name = template or f"Dockerfile.{distro}.j2"
-    tmpl = env.get_template(template_name)
-
-    render_vars = dict(
-        base_image=base_image,
-        packages=packages,
-        features=feature_list,
-        distro=distro,
-        variant=variant,
-        image=image,
-        description=description,
-        builder_image=config.get("containerdisk_builder_image", ""),
-    )
-    render_vars.update(extra or {})
-    rendered = tmpl.render(**render_vars)
-
-    os.makedirs(os.path.dirname(output) or ".", exist_ok=True)
-    with open(output, "w") as f:
-        f.write(rendered)
-
-    print(f"Generated {output} "
-          f"(distro={distro}, bundles={','.join(bundle_list)}, "
-          f"features={','.join(feature_list)})")
-    return output
-
+# ----------------------------------------------------------------------
+# Render and build
+# ----------------------------------------------------------------------
 
 def run(cmd, **kwargs):
-    print(f"+ {' '.join(cmd)}")
+    cmd = [str(c) for c in cmd]
+    print(f"+ {' '.join(cmd)}", flush=True)
     try:
         subprocess.run(cmd, check=True, **kwargs)
     except subprocess.CalledProcessError as e:
         sys.exit(e.returncode)
     except FileNotFoundError as e:
-        sys.exit(f"error: {e}")
+        die(e)
 
 
-def docker_build(docker_cmd, dockerfile, tag, context="."):
-    run(docker_cmd.split() + ["build", "-f", dockerfile, "-t", tag, context])
+def render(config, image):
+    template = {
+        "container": f"Dockerfile.{image.distro}.j2",
+        "cross": f"Dockerfile.{image.distro}-cross.j2",
+        "containerdisk": "Dockerfile.containerdisk.j2",
+    }[image.kind]
+    env = Environment(loader=FileSystemLoader(TEMPLATE_DIR), trim_blocks=True,
+                      lstrip_blocks=True, undefined=StrictUndefined)
+    binaries = config.tools[image.tool]["binaries"] if image.tool else []
+    text = env.get_template(template).render(
+        image=image, labels=config.labels, binaries=binaries)
+
+    image.build_dir.mkdir(parents=True, exist_ok=True)
+    image.dockerfile.write_text(text)
+    print(f"Generated {image.dockerfile}", flush=True)
 
 
-def default_docker_cmd():
-    return os.environ.get("DOCKER", "sudo docker")
+def prepare(config, image, docker):
+    """Create everything the build of the image needs."""
+    render(config, image)
+    if image.kind != "containerdisk":
+        return
+
+    disk = image.build_dir / image.disk
+    if image.vm_image:
+        url = image.vm_image["url"].format(**image.vm_image)
+        run(["scripts/fetch-vm-image.sh", url, image.vm_image["sha512"], disk])
+    else:
+        run(["scripts/build-containerdisk.sh", image.distro, image.base_image,
+             ",".join(image.packages), disk],
+            env={**os.environ, "DOCKER": docker})
 
 
-# ----------------------------------------------------------------------
-# Per-target render helpers (main/staging/nvmetcli/containerdisk)
-# ----------------------------------------------------------------------
-
-def main_bundles_and_features(distro):
-    if distro == "debian":
-        return (["nvme", "muon-dep", "musl", "coverage", "analyzers", "docs", "python"],
-                 ["muon"])
-    return (["nvme", "analyzers", "python"], [])
+def build_container(config, image, docker, build_tools=True):
+    """Build the image, and by default the tool it needs."""
+    if image.tool and build_tools:
+        build_tool(config, image.tool, image.distro, docker)
+    prepare(config, image, docker)
+    run([*docker.split(), "build", "-f", image.dockerfile,
+         "-t", image.local_tag, image.context])
 
 
-def gen_main(config, distro):
-    bundles, features = main_bundles_and_features(distro)
-    return render_dockerfile(config, distro=distro, bundles=bundles, features=features,
-                              image=main_image(distro),
-                              description=f"Linux NVMe CI build container ({distro})",
-                              output=f"main/Dockerfile.{distro}")
+def build_tool(config, name, distro, docker, build_image=True):
+    """Build the tool in its own image and copy it to bin/."""
+    tool = config.tools[name]
+    name = config.tool_image(name, distro)
+    builder = next(i for i in config.images if i.name == name)
+    if build_image:
+        build_container(config, builder, docker)
 
-
-def gen_staging(config, distro):
-    return render_dockerfile(config, distro=distro, bundles=["muon"],
-                              image=staging_image(distro),
-                              description="Staging container to build the muon and "
-                                          f"samurai tools for Linux NVMe CI ({distro})",
-                              output=f"staging/Dockerfile.{distro}")
-
-
-def gen_nvmetcli(config, distro):
-    return render_dockerfile(config, distro=distro, bundles=["nvmetcli"],
-                              image=nvmetcli_image(distro),
-                              description=f"nvmetcli CI container ({distro})",
-                              output=f"nvmetcli/Dockerfile.{distro}")
-
-
-def gen_cross(config, distro, arch):
-    cross = config["cross_arches"][distro][arch]
-    packages = build_package_list(config, distro, ["cross"]) + cross["packages"]
-    return render_dockerfile(
-        config, distro=distro, bundles=["cross"],
-        template=f"Dockerfile.{distro}-cross.j2",
-        extra={"arch": arch, "dpkg_arch": cross["dpkg_arch"],
-               "apt_repo": cross["apt_repo"], "packages": packages},
-        image=cross_image(distro, arch),
-        description=f"Linux NVMe CI cross build container ({distro}, {arch})",
-        output=f"main/Dockerfile.{distro}.{arch}")
-
-
-def cross_jobs(config, arch_filter=None):
-    for distro, arches in config["cross_arches"].items():
-        for arch in arches:
-            if arch_filter and arch != arch_filter:
-                continue
-            yield distro, arch
-
-
-def gen_containerdisk(config, distro, variant):
-    labels = {"image": containerdisk_image(distro, variant),
-              "description": f"KubeVirt containerDisk for {variant} CI ({distro})"}
-
-    if distro in foreign_distros(config):
-        return render_dockerfile(
-            config, distro=distro, bundles=[],
-            template="Dockerfile.containerdisk.j2",
-            base_images=None, variant=variant,
-            extra={"foreign": True,
-                   "image_info": config["freebsd_images"][distro]},
-            output=f"{variant}/Dockerfile.{distro}.containerdisk",
-            **labels)
-
-    bundles = [variant] + CONTAINERDISK_EXTRA_BUNDLES
-    return render_dockerfile(
-        config, distro=distro, bundles=bundles,
-        template="Dockerfile.containerdisk.j2",
-        base_images="containerdisk_base_images", variant=variant,
-        output=f"{variant}/Dockerfile.{distro}.containerdisk",
-        **labels)
-
-
-def containerdisk_jobs(config, variant_filter=None, distro_filter=None):
-    for variant, distros in config["targets"]["containerdisk"].items():
-        if variant_filter and variant != variant_filter:
-            continue
-        for distro in distros:
-            if distro_filter and distro != distro_filter:
-                continue
-            yield variant, distro
+    docker = docker.split()
+    script = Path(tool["script"])
+    cmd = [*docker, "create", "-w", "/build", builder.local_tag,
+           f"/build/{script.name}"]
+    print(f"+ {' '.join(cmd)}", flush=True)
+    try:
+        cid = subprocess.run(cmd, check=True, text=True,
+                             stdout=subprocess.PIPE).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        die(e)
+    try:
+        run([*docker, "cp", script, f"{cid}:/build/{script.name}"])
+        run([*docker, "start", "-a", cid])
+        Path("bin").mkdir(exist_ok=True)
+        for binary in tool["binaries"]:
+            run([*docker, "cp", f"{cid}:/build/bin/{binary}", f"bin/{binary}"])
+    finally:
+        subprocess.run([*docker, "rm", "-f", cid], stdout=subprocess.DEVNULL)
 
 
 # ----------------------------------------------------------------------
-# generate
+# Subcommands
 # ----------------------------------------------------------------------
+
+def select(config, args):
+    images = [i for i in config.images
+              if all(getattr(args, key) in (None, getattr(i, key))
+                     for key in ("project", "kind", "distro", "arch", "name"))]
+    if not images:
+        die("no image matches the given options")
+    return images
+
+
+def cmd_list(config, args):
+    for i in select(config, args):
+        print(f"{i.name:36} {i.project:10} {i.kind:14} {i.distro:11} {i.arch}".rstrip())
+
 
 def cmd_generate(config, args):
-    target = args.target
-    distro = args.distro
-
-    if target in ("all", "main"):
-        for d in main_distros(config):
-            if distro and d != distro:
-                continue
-            gen_main(config, d)
-
-    if target in ("all", "staging"):
-        for d in main_distros(config):
-            if distro and d != distro:
-                continue
-            gen_staging(config, d)
-
-    if target in ("all", "nvmetcli"):
-        for d in nvmetcli_distros(config):
-            if distro and d != distro:
-                continue
-            gen_nvmetcli(config, d)
-
-    if target in ("all", "cross"):
-        for cross_distro, arch in cross_jobs(config, args.arch):
-            gen_cross(config, cross_distro, arch)
-
-    if target in ("all", "containerdisk"):
-        for variant, d in containerdisk_jobs(config, args.variant, distro):
-            gen_containerdisk(config, d, variant)
+    for image in select(config, args):
+        render(config, image)
 
 
-# ----------------------------------------------------------------------
-# build
-# ----------------------------------------------------------------------
+def cmd_prepare(config, args):
+    for image in select(config, args):
+        prepare(config, image, args.docker)
+
 
 def cmd_build(config, args):
-    target = args.target
-    distro = args.distro
-    docker_cmd = args.docker
-
-    # "all" mirrors `make all`'s build scope: main + staging + nvmetcli.
-    # containerdisk needs sudo/libguestfs and must be requested explicitly.
-    if target in ("all", "main"):
-        for d in main_distros(config):
-            if distro and d != distro:
-                continue
-            if not args.no_generate:
-                gen_main(config, d)
-            docker_build(docker_cmd, f"main/Dockerfile.{d}", f"ci:{d}")
-
-    if target in ("all", "staging"):
-        for d in main_distros(config):
-            if distro and d != distro:
-                continue
-            if not args.no_generate:
-                gen_staging(config, d)
-            docker_build(docker_cmd, f"staging/Dockerfile.{d}", f"ci:{d}-staging")
-
-    if target in ("all", "nvmetcli"):
-        for d in nvmetcli_distros(config):
-            if distro and d != distro:
-                continue
-            if not args.no_generate:
-                gen_nvmetcli(config, d)
-            docker_build(docker_cmd, f"nvmetcli/Dockerfile.{d}", f"ci:nvmetcli-{d}")
-
-    if target == "cross":
-        jobs = list(cross_jobs(config, args.arch))
-        if not jobs:
-            sys.exit(f"error: no cross arch matches arch={args.arch!r}")
-        for cross_distro, arch in jobs:
-            if not args.no_generate:
-                gen_cross(config, cross_distro, arch)
-            docker_build(docker_cmd, f"main/Dockerfile.{cross_distro}.{arch}",
-                         f"ci:{cross_distro}-cross-{arch}")
-
-    if target == "containerdisk":
-        jobs = list(containerdisk_jobs(config, args.variant, distro))
-        if not jobs:
-            sys.exit(f"error: no containerDisk variant/distro matches "
-                      f"variant={args.variant!r} distro={distro!r}")
-        for variant, d in jobs:
-            if not args.no_generate:
-                gen_containerdisk(config, d, variant)
-            if d in foreign_distros(config):
-                run(["scripts/fetch-freebsd-image.sh", variant])
-            else:
-                run(["scripts/build-containerdisk.sh", d, variant],
-                    env={**os.environ, "DOCKER": docker_cmd})
-            docker_build(docker_cmd, f"{variant}/Dockerfile.{d}.containerdisk",
-                         f"ci:{variant}-{d}-containerdisk", f"{variant}/build")
+    # The other kinds take long or need root, only build them if asked for.
+    if not (args.kind or args.name or args.arch):
+        args.kind = "container"
+    for image in select(config, args):
+        build_container(config, image, args.docker, not args.no_tools)
 
 
-# ----------------------------------------------------------------------
-# all
-# ----------------------------------------------------------------------
+def cmd_tool(config, args):
+    if not any((i.tool, i.distro) == (args.tool, args.distro)
+               for i in config.images):
+        die(f"no image uses '{args.tool}' for distro '{args.distro}'")
+    build_tool(config, args.tool, args.distro, args.docker, not args.no_image)
 
-def cmd_all(config, args):
-    gen_args = argparse.Namespace(target="all", distro=None, variant=None, arch=None)
-    cmd_generate(config, gen_args)
-
-    build_args = argparse.Namespace(target="all", distro=None, variant=None,
-                                     docker=args.docker, no_generate=True)
-    cmd_build(config, build_args)
-
-
-# ----------------------------------------------------------------------
-# matrix
-# ----------------------------------------------------------------------
 
 def cmd_matrix(config, args):
-    foreign = foreign_distros(config)
-    jobs = {
-        "staging": [{"distro": d, "image": staging_image(d)}
-                    for d in main_distros(config)],
-        "main": [{"distro": d, "image": main_image(d)}
-                 for d in main_distros(config)],
-        "nvmetcli": [{"distro": d, "image": nvmetcli_image(d)}
-                     for d in nvmetcli_distros(config)],
-        "cross": [{"distro": d, "arch": a, "image": cross_image(d, a)}
-                  for d, a in cross_jobs(config)],
-        "containerdisk": [{"variant": v, "distro": d, "foreign": d in foreign,
-                           "image": containerdisk_image(d, v)}
-                          for v, d in containerdisk_jobs(config)],
-    }
-    print(json.dumps({target: {"include": [{"target": target, **e} for e in entries]}
-                      for target, entries in jobs.items()}))
-
-
-# ----------------------------------------------------------------------
-# smoke (build-all.sh)
-# ----------------------------------------------------------------------
-
-def write_dummy_tools():
-    bindir = Path("bin")
-    bindir.mkdir(parents=True, exist_ok=True)
-    for name, echo_text in DUMMY_TOOL_SCRIPTS.items():
-        path = bindir / name
-        path.write_text(f'#!/usr/bin/env sh\necho "{echo_text}"\n')
-        path.chmod(0o755)
-        print(f"Wrote dummy tool {path}")
-
-
-def cmd_smoke(config, args):
-    write_dummy_tools()
-
-    if not args.no_generate:
-        for d in main_distros(config):
-            if args.distro and d != args.distro:
-                continue
-            gen_main(config, d)
-        if not args.distro:
-            for cross_distro, arch in cross_jobs(config):
-                gen_cross(config, cross_distro, arch)
-
-    dockerfiles = sorted(glob.glob("main/Dockerfile.*"))
-    if args.distro:
-        dockerfiles = [f for f in dockerfiles if f.endswith(f".{args.distro}")
-                        or f".{args.distro}." in f]
-    if not dockerfiles:
-        sys.exit("error: no main/Dockerfile.* found to smoke-build")
-
-    for dockerfile in dockerfiles:
-        run(["docker", "buildx", "build", "--platform", "linux/amd64", ".",
-             "-f", dockerfile])
-
-
-# ----------------------------------------------------------------------
-# render (original single-Dockerfile behavior; also the implicit default)
-# ----------------------------------------------------------------------
-
-def cmd_render(config, args):
-    if args.print_freebsd:
-        entry = config["freebsd_images"][args.distro]
-        if args.print_freebsd not in entry:
-            sys.exit(f"error: freebsd_images.{args.distro} has no "
-                      f"'{args.print_freebsd}' field")
-        print(entry[args.print_freebsd])
-        return
-
-    bundle_list = [f.strip() for f in args.bundles.split(",")]
-    packages = build_package_list(config, args.distro, bundle_list)
-    base_image = config[args.base_images][args.distro]
-
-    if args.print_packages:
-        print(",".join(packages))
-        return
-    if args.print_base_image:
-        print(base_image)
-        return
-
-    output = args.output or f"Dockerfile.{args.distro}"
-    render_dockerfile(config, distro=args.distro, bundles=bundle_list,
-                       features=args.features, template=args.template,
-                       base_images=args.base_images, variant=args.variant,
-                       output=output)
+    """The jobs of the workflows. The tools are built between the images."""
+    tools = {(i.tool, i.distro): config.tool_image(i.tool, i.distro)
+             for i in config.images if i.tool}
+    matrix = {"tool_images": [], "images": [], "images_with_tool": [],
+              "containerdisks": []}
+    for i in config.images:
+        tags = config.registry["tags"] + (i.release_tags if args.version else [])
+        if i.kind == "containerdisk":
+            stage = "containerdisks"
+        elif i.name in tools.values():
+            stage = "tool_images"
+        else:
+            stage = "images_with_tool" if i.tool else "images"
+        matrix[stage].append({
+            "name": i.name,
+            "distro": i.distro,
+            "tool": i.tool,
+            "context": str(i.context),
+            "dockerfile": str(i.dockerfile),
+            "local_tag": i.local_tag,
+            # The disk is built by installing packages into another one.
+            "guestfs": i.kind == "containerdisk" and not i.vm_image,
+            "tags": "\n".join(f"{config.url(i.name)}:{t.format(version=args.version)}"
+                              for t in tags),
+        })
+    matrix["tools"] = [
+        {"name": name, "tool": tool, "distro": distro, "script": config.tools[tool]["script"],
+         "image": f"{config.url(name)}:{config.registry['tags'][0]}"}
+        for (tool, distro), name in tools.items()]
+    print(json.dumps({stage: {"include": jobs} for stage, jobs in matrix.items()}))
 
 
 # ----------------------------------------------------------------------
 # CLI
 # ----------------------------------------------------------------------
 
-def add_target_args(p, config, targets, default="all", variant_help=None):
-    p.add_argument("--target", choices=targets, default=default)
-    p.add_argument("--distro", choices=main_distros(config) + foreign_distros(config),
-                    default=None,
-                    help="Restrict to one distro (default: every distro "
-                         "the selected target(s) apply to)")
-    p.add_argument("--variant", choices=list(config["targets"]["containerdisk"]),
-                    default=None,
-                    help=variant_help or
-                         "Restrict to one containerDisk variant "
-                         "(only meaningful with --target containerdisk)")
-    p.add_argument("--arch", choices=sorted({a for _, a in cross_jobs(config)}), default=None,
-                    help="Restrict to one cross-compile arch "
-                         "(only meaningful with --target cross)")
-
-
 def build_parser(config):
     parser = argparse.ArgumentParser(
-        prog="generate",
-        description=__doc__,
+        prog="generate", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_generate = sub.add_parser(
-        "generate", help="Render Dockerfiles from ci-containers.yaml + templates/")
-    add_target_args(p_generate, config, ["all", "main", "staging", "nvmetcli", "cross", "containerdisk"])
-    p_generate.set_defaults(func=cmd_generate)
+    selection = argparse.ArgumentParser(add_help=False)
+    group = selection.add_argument_group("selection (default: all images)")
+    group.add_argument("--project", choices=config.projects)
+    group.add_argument("--kind", choices=list(KIND_KEYS))
+    group.add_argument("--distro", choices=list(config.distros))
+    group.add_argument("--arch", choices=sorted({i.arch for i in config.images if i.arch}))
+    group.add_argument("--name", help="Name of the image, see `./generate list`")
 
-    p_build = sub.add_parser(
-        "build", help="Generate (unless --no-generate) then docker-build images")
-    add_target_args(p_build, config, ["all", "main", "staging", "nvmetcli", "cross", "containerdisk"])
-    p_build.add_argument("--docker", default=default_docker_cmd(),
-                          help="Container build command (default: $DOCKER or "
-                               "'sudo docker')")
-    p_build.add_argument("--no-generate", action="store_true",
-                          help="Build existing Dockerfiles as-is instead of "
-                               "regenerating them first")
-    p_build.set_defaults(func=cmd_build)
+    docker = argparse.ArgumentParser(add_help=False)
+    docker.add_argument("--docker", default=os.environ.get("DOCKER", "sudo docker"),
+                        help="Container command (default: $DOCKER or 'sudo docker')")
 
-    p_all = sub.add_parser(
-        "all", help="generate --target all, then build main+staging+nvmetcli "
-                     "(equivalent of the old `make all`)")
-    p_all.add_argument("--docker", default=default_docker_cmd())
-    p_all.set_defaults(func=cmd_all)
+    def add(name, func, text, parents=()):
+        p = sub.add_parser(name, help=text, description=text, parents=parents)
+        p.set_defaults(func=func)
+        return p
 
-    p_matrix = sub.add_parser(
-        "matrix", help="Print the GitHub Actions job matrices as JSON")
-    p_matrix.set_defaults(func=cmd_matrix)
-
-    p_smoke = sub.add_parser(
-        "smoke", help="Stand in dummy bin/muon+bin/samu and docker-buildx-build "
-                       "every main/Dockerfile.* (equivalent of build-all.sh)")
-    p_smoke.add_argument("--distro", choices=main_distros(config), default=None)
-    p_smoke.add_argument("--no-generate", action="store_true",
-                          help="Don't regenerate main/Dockerfile.* first, just "
-                               "build whatever is already on disk")
-    p_smoke.set_defaults(func=cmd_smoke)
-
-    p_render = sub.add_parser(
-        "render", help="Render a single Dockerfile from explicit --distro/"
-                        "--bundles/--template (low-level; also the default "
-                        "when no subcommand is given)")
-    p_render.add_argument("--distro", required=True,
-                           choices=main_distros(config) + foreign_distros(config))
-    p_render.add_argument("--bundles", default="",
-                           help="Comma separated bundle list (e.g. base,python); "
-                                "not required with --print-freebsd")
-    p_render.add_argument("--features", default="",
-                           help="Comma separated feature list (e.g. muon)")
-    p_render.add_argument("--template", default=None,
-                           help="Template filename to render "
-                                "(default: Dockerfile.<distro>.j2)")
-    p_render.add_argument("--base-images", default="base_images",
-                           help="Config key holding the distro->base image map "
-                                "(e.g. containerdisk_base_images)")
-    p_render.add_argument("--variant", default="",
-                           help="containerDisk variant name, used in the disk "
-                                "image filename (e.g. nvmetcli, blktests)")
-    p_render.add_argument("--print-packages", action="store_true",
-                           help="Print the resolved package list (comma "
-                                "separated) and exit")
-    p_render.add_argument("--print-base-image", action="store_true",
-                           help="Print the resolved base image and exit")
-    p_render.add_argument("--print-freebsd", default=None,
-                           metavar="FIELD",
-                           help="Print one field (version, arch, vmfs, mirror, "
-                                "sha512) of the freebsd_images entry for "
-                                "--distro and exit")
-    p_render.add_argument("--output", default=None)
-    p_render.set_defaults(func=cmd_render)
-
+    add("list", cmd_list, "List the images.", [selection])
+    add("generate", cmd_generate, "Render the Dockerfiles.", [selection])
+    add("prepare", cmd_prepare,
+        "Render the Dockerfiles and create the VM disks.", [selection, docker])
+    p = add("build", cmd_build,
+            "Prepare and build the images, and the tools they need. Without --kind, "
+            "--arch or --name only those of kind container.", [selection, docker])
+    p.add_argument("--no-tools", action="store_true",
+                   help="Don't build the tools, use those in bin/")
+    p = add("tool", cmd_tool, "Build a tool in its image and copy it to bin/.",
+            [docker])
+    p.add_argument("--no-image", action="store_true",
+                   help="Don't build the image for building the tool, use the "
+                        "local one")
+    p.add_argument("tool", choices=list(config.tools))
+    p.add_argument("distro", choices=list(config.distros))
+    p = add("matrix", cmd_matrix, "Print the GitHub Actions job matrices as JSON.")
+    p.add_argument("--version", default="",
+                   help="Version of the release, for the tags of the images")
     return parser
 
 
 def main():
-    argv = sys.argv[1:]
-    known_commands = {"generate", "build", "all", "matrix", "smoke", "render", "-h", "--help"}
-    # Backward compatibility: `./generate --distro ... --bundles ...` (no
-    # subcommand) is the same as `./generate render --distro ... --bundles ...`.
-    if not argv or argv[0] not in known_commands:
-        argv = ["render"] + argv
-
-    config = load_config()
-    parser = build_parser(config)
-    args = parser.parse_args(argv)
+    os.chdir(Path(__file__).resolve().parent)
+    config = Config()
+    args = build_parser(config).parse_args()
     args.func(config, args)
 
 

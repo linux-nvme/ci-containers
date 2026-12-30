@@ -1,0 +1,74 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+images:
+  - name: "blktests-{distro}-containerdisk"
+    kind: containerdisk
+    description: "KubeVirt containerDisk for blktests CI ({distro})"
+    bundles: [blktests, kubevirt-runner]
+    distros: [fedora]
+
+  # The released VM image as is.
+  - name: "blktests-{distro}-containerdisk"
+    kind: containerdisk
+    description: "KubeVirt containerDisk for blktests CI ({distro})"
+    distros: [freebsd]
+
+bundles:
+  blktests:
+    fedora:
+      - gcc
+      - clang
+      - make
+      - util-linux
+      - llvm
+      - gawk
+      - fio
+      - udev
+      - kmod
+      - coreutils
+      - gcc-c++
+      - gzip
+      - e2fsprogs
+      - xfsprogs
+      - f2fs-tools
+      - btrfs-progs
+      - device-mapper-multipath
+      - blktrace
+      - kernel-headers
+      - liburing
+      - liburing-devel
+      - nbd
+      - device-mapper
+      - ktls-utils
+      - dosfstools
+      - bc
+      - libnl3-cli
+      - cryptsetup
+      - sg3_utils
+      - pciutils
+      - unzip
+      - jq
+      - git
+      - wget
+      - meson
+      - json-c-devel
+      - openssl-devel
+      - keyutils-libs-devel
+      - dbus-devel
+      - swig
+      - xz-devel
+      - libcurl-devel
+      - curl
+      - libarchive
+      - libarchive-devel
+      - json-c
+      - expect
+      - gcovr
+      - nvme-cli
+      - pkgconf
+      - libudev-devel

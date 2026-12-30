@@ -5,12 +5,10 @@
 #
 # Author: Dennis Maisenbacher <dennis.maisenbacher@wdc.com>
 #
-# Build the customized containerDisk qcow2 for a <distro>/<variant>: extract the
-# base cloud image out of its KubeVirt containerDisk and inject the variant's
-# tools (the bundle of the same name in ci-containers.yaml). Produces
-# <variant>/build/<distro>-<variant>.qcow2, which
-# <variant>/Dockerfile.<distro>.containerdisk then packages as a scratch
-# containerDisk.
+# Build the customized containerDisk qcow2: extract the base cloud image out of
+# its KubeVirt containerDisk and install the packages. `./generate prepare`
+# calls this with the values from config/, and the Dockerfile next to the
+# output then packages it as a scratch containerDisk.
 #
 # The tools are injected by mounting the guest filesystem with libguestfs
 # (guestmount, which needs no network) and running the guest's own package
@@ -24,11 +22,12 @@
 
 set -euo pipefail
 
-distro="${1:?usage: build-containerdisk.sh <distro> <variant>}"
-variant="${2:?usage: build-containerdisk.sh <distro> <variant>}"
+usage="usage: build-containerdisk.sh <distro> <base image> <package,...> <output.qcow2>"
+distro="${1:?$usage}"
+base_image="${2:?$usage}"
+packages="${3:?$usage}"
+qcow="${4:?$usage}"
 DOCKER="${DOCKER:-docker}"
-
-EXTRA_BUNDLES="${EXTRA_BUNDLES-kubevirt-runner}"
 
 libguestfs_env=()
 for _v in LIBGUESTFS_BACKEND LIBGUESTFS_HV LIBGUESTFS_DEBUG LIBGUESTFS_TRACE; do
@@ -41,18 +40,8 @@ sudo_guestfs() { sudo env "${libguestfs_env[@]}" "$@"; }
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
 
-bundles="$variant"
-if [ -n "$EXTRA_BUNDLES" ]; then
-    bundles="${variant},${EXTRA_BUNDLES}"
-fi
-
-base_image="$(./generate --distro "$distro" --bundles "$bundles" \
-    --base-images containerdisk_base_images --print-base-image)"
-packages="$(./generate --distro "$distro" --bundles "$bundles" --print-packages)"
-
-builddir="${variant}/build"
+builddir="$(dirname "$qcow")"
 workdir="${builddir}/.extract-${distro}"
-qcow="${builddir}/${distro}-${variant}.qcow2"
 mnt="$(mktemp -d)"
 guestmount_pid="${workdir}/guestmount.pid"
 
@@ -62,7 +51,7 @@ guestmount_pid="${workdir}/guestmount.pid"
 rm -rf "$workdir"
 mkdir -p "$workdir"
 echo "Extracting base disk from ${base_image} ..."
-cid="$($DOCKER create "$base_image" "${variant}-extract")"
+cid="$($DOCKER create "$base_image" "extract")"
 $DOCKER cp "${cid}:/disk/." "$workdir/"
 $DOCKER rm "$cid" >/dev/null
 
@@ -173,7 +162,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Injecting ${variant} tools into ${distro}: ${packages}"
+echo "Installing into ${distro}: ${packages}"
 sudo_guestfs guestmount -a "$src" -i --rw --pid-file "$guestmount_pid" "$mnt"
 mounted=1
 sudo mount --bind /dev "$mnt/dev"

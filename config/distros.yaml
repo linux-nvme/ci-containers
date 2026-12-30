@@ -1,0 +1,68 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+# What an image of each kind is based on:
+#   container      base image of the containers, also of the cross containers
+#   containerdisk  KubeVirt containerDisk, the packages get installed into it
+#   vm_image       released VM image, used as is for the containerDisk
+#   cross          the arches to cross build for
+distros:
+  debian:
+    container: "debian:trixie-slim"
+    containerdisk: "quay.io/containerdisks/debian:13"
+
+  fedora:
+    container: "fedora:45"
+    containerdisk: "quay.io/containerdisks/fedora:45"
+
+  tumbleweed:
+    container: "opensuse/tumbleweed:latest"
+    containerdisk: "quay.io/containerdisks/opensuse-tumbleweed:1.0.0"
+
+  alpine:
+    container: "alpine:3.25"
+
+  freebsd:
+    vm_image:
+      version: "15.1-RELEASE"
+      url: "https://download.freebsd.org/releases/VM-IMAGES/{version}/amd64/Latest/FreeBSD-{version}-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz"
+      sha512: "bea82b91a983a20eb7ecdc6f11c1006d394ebbc5668b7f0ecdecf5a54fc5f9ea3a8384fc9f74a6611a9b08c183fa953327147ebfaa0de199fd015e67dd1e608a"
+
+  ubuntu:
+    container: "ubuntu:noble"
+    # For each arch: the dpkg name (ppc64le is "ppc64el"), the apt repo which
+    # has it (only the x86 arches are in the regular archive) and the
+    # toolchain. i386 uses gcc-multilib instead of a cross gcc and needs no
+    # qemu-user-static, as the amd64 build host runs its binaries natively.
+    cross:
+      armhf:
+        dpkg_arch: armhf
+        apt_repo: "http://ports.ubuntu.com/"
+        packages:
+          - qemu-user-static
+          - gcc-arm-linux-gnueabihf
+          - libc-dev:armhf
+      ppc64le:
+        dpkg_arch: ppc64el
+        apt_repo: "http://ports.ubuntu.com/"
+        packages:
+          - qemu-user-static
+          - gcc-powerpc64le-linux-gnu
+          - libc-dev:ppc64el
+      s390x:
+        dpkg_arch: s390x
+        apt_repo: "http://ports.ubuntu.com/"
+        packages:
+          - qemu-user-static
+          - gcc-s390x-linux-gnu
+          - libc-dev:s390x
+      i386:
+        dpkg_arch: i386
+        apt_repo: "http://archive.ubuntu.com/ubuntu"
+        packages:
+          - gcc-multilib
+          - libc-dev:i386
