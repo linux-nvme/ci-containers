@@ -83,7 +83,7 @@ def registry(tmp_path: Path) -> Registry:
     registry = Registry(directory)
     for name in "a", "b":
         labels = {release.REVISION_LABEL: REVISION}
-        registry.add(f"ghcr.io/owner/{name}:next", f"sha256:{name}", labels)
+        registry.add(f"ghcr.io/owner/repo/{name}:next", f"sha256:{name}", labels)
     return registry
 
 
@@ -93,11 +93,11 @@ def test_release(config: Config, registry: Registry) -> None:
     release.publish(candidates, "v1.2", registry.docker, dry_run=False)
     assert registry.calls() == [
         "buildx imagetools create --prefer-index=false "
-        f"--tag=ghcr.io/owner/{name}:v1.2 --tag=ghcr.io/owner/{name}:latest "
-        f"ghcr.io/owner/{name}@sha256:{name}"
+        f"--tag=ghcr.io/owner/repo/{name}:v1.2 --tag=ghcr.io/owner/repo/{name}:latest "
+        f"ghcr.io/owner/repo/{name}@sha256:{name}"
         for name in ("a", "b")
     ]
-    assert "| `ghcr.io/owner/a` | `sha256:a` |" in release.notes(candidates)
+    assert "| `ghcr.io/owner/repo/a` | `sha256:a` |" in release.notes(candidates)
 
 
 def test_dry_run(config: Config, registry: Registry) -> None:
@@ -108,9 +108,9 @@ def test_dry_run(config: Config, registry: Registry) -> None:
 
 
 def test_all_problems_are_reported(config: Config, registry: Registry) -> None:
-    registry.add("ghcr.io/owner/a:next", "sha256:a", None)
+    registry.add("ghcr.io/owner/repo/a:next", "sha256:a", None)
     registry.add(
-        "ghcr.io/owner/b:next", "sha256:b", {release.REVISION_LABEL: "badcafe"}
+        "ghcr.io/owner/repo/b:next", "sha256:b", {release.REVISION_LABEL: "badcafe"}
     )
     with pytest.raises(Error) as error:
         release.find_candidates(config, REVISION, registry.docker)
@@ -122,7 +122,7 @@ def test_attestation(config: Config, registry: Registry, gh: Path) -> None:
     release.find_candidates(config, REVISION, registry.docker)
     calls = gh.read_text(encoding="utf-8").splitlines()
     assert calls == [
-        f"attestation verify oci://ghcr.io/owner/{name}@sha256:{name} "
+        f"attestation verify oci://ghcr.io/owner/repo/{name}@sha256:{name} "
         f"--predicate-type={predicate} --repo=Owner/repo "
         "--signer-workflow=Owner/repo/.github/workflows/images.yml "
         "--source-ref=refs/heads/main --source-digest=c0ffee"

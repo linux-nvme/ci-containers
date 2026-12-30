@@ -7,6 +7,10 @@
 
 version: 1
 
+# The images are older than the default, which has the name of the repository.
+registry:
+  url: ghcr.io/linux-nvme
+
 images:
   - name: "blktests-{distro}-containerdisk"
     kind: containerdisk

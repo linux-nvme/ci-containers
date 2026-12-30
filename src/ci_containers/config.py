@@ -355,7 +355,7 @@ def _load_project(
         "org.opencontainers.image.vendor": owner,
     }
     registry = Registry(
-        **{"url": f"ghcr.io/{owner.lower()}"} | data.get("registry", {})
+        **{"url": f"ghcr.io/{repository.lower()}"} | data.get("registry", {})
     )
     if "/" not in registry.url:
         raise Error(f"{name}: registry, url: has to be <registry>/<owner>")

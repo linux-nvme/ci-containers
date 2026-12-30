@@ -73,15 +73,17 @@ def cleanup_matrix(config: Config) -> dict[str, list[Job]]:
             tag.replace("{version}", "v*")
             for tag in registry.tags + registry.release_tags
         ]
+        # The first part of the path is the account, the rest belongs to the name.
+        account = registry.url.split("/")[1]
         names = [
-            image.name
+            image.url.split("/", 2)[2]
             for image in config.images
             if image.project.name == project.name and not image.staging
         ]
         jobs.append(
             {
                 "project": project.name,
-                "account": registry.url.split("/")[1],
+                "account": account,
                 "image_names": " ".join(names),
                 "image_tags": " ".join(f"!{tag}" for tag in keep),
                 "cut_off": registry.cleanup_after,

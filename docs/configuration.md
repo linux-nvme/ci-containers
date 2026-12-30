@@ -83,14 +83,16 @@ The defaults fit for a repository on GitHub, so normally nothing is needed here:
 
 | Key | Default | |
 |---|---|---|
-| `url` | `ghcr.io/<owner>` | Where to publish. The workflows can only log in to `ghcr.io` |
+| `url` | `ghcr.io/<owner>/<repository>` | Where to publish. The workflows can only log in to `ghcr.io` |
 | `tags` | `[next]` | Tags of each build |
 | `release_tags` | `["{version}", latest]` | Additional tags of a release |
 | `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a build which wasn't released |
 
-`<owner>` is the owner of the GitHub repository. It comes from the variable
-`GITHUB_REPOSITORY` or the git remote `origin`. A fork publishes its images
-under its own account this way.
+`<owner>/<repository>` is the GitHub repository with the projects, so an image is
+for example `ghcr.io/linux-nvme/containers/nvme-cli-debian`. It comes from the
+variable `GITHUB_REPOSITORY` or the git remote `origin`. This way the images of
+two repositories never get the same name, and a fork publishes under its own
+account.
 
 ### labels
 
