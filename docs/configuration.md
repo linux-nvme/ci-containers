@@ -11,6 +11,7 @@ config/
   distros.yaml        base images, VM images and cross toolchains
   bundles.yaml        package lists for all projects
   templates/          the Dockerfile of each distro
+  containerdisks/     the script of each distro to install into a VM disk
   projects/
     nvmetcli.yaml     a project: its images and package lists
     nvme-cli/         the same, split into several files, and a build script
@@ -114,6 +115,7 @@ labels:
 |---|---|
 | `container` | Base image of the containers and the cross containers |
 | `containerdisk` | KubeVirt containerDisk, the packages get installed into it |
+| `grow` | Partition of the containerDisk to enlarge before installing (`partition`), and by how much (`size`, such as `2G`) |
 | `vm_image` | Released VM image, used unchanged for a containerDisk. Has `url`, `sha512` and `version`; `{version}` is replaced in the URL |
 | `cross` | For each architecture the Debian name (`dpkg_arch`), the package repository (`apt_repo`) and the packages of the toolchain |
 
@@ -127,5 +129,6 @@ A new distro needs an entry in `distros.yaml`, and depending on the kind:
 - `container`: a template, `config/templates/Dockerfile.<distro>.j2`. Start with
   the one of a distro with the same package manager.
 - `cross`: a template, `config/templates/Dockerfile.<distro>-cross.j2`.
-- `containerdisk`: the commands to install packages, in
-  `scripts/build-containerdisk.sh`. Not needed for a `vm_image`.
+- `containerdisk`: a script, `config/containerdisks/<distro>.sh`. It runs as root
+  in the VM disk and gets the packages to install as arguments. Not needed for a
+  `vm_image`.

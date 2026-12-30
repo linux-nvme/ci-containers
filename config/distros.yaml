@@ -8,6 +8,8 @@
 # What an image of each kind is based on:
 #   container      base image of the containers, also of the cross containers
 #   containerdisk  KubeVirt containerDisk, the packages get installed into it
+#                  with containerdisks/<distro>.sh
+#   grow           a partition of the containerDisk to enlarge before that
 #   vm_image       released VM image, used as is for the containerDisk
 #   cross          the arches to cross build for
 distros:
@@ -22,6 +24,9 @@ distros:
   tumbleweed:
     container: "opensuse/tumbleweed:latest"
     containerdisk: "quay.io/containerdisks/opensuse-tumbleweed:1.0.0"
+    grow:
+      partition: /dev/sda3
+      size: 2G
 
   alpine:
     container: "alpine:3.25"
