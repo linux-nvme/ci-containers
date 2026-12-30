@@ -17,10 +17,6 @@ on:
         description: "Push the images to the registry and attest them"
         type: boolean
         required: true
-      version:
-        description: "Version of the release, for the tags of the images"
-        type: string
-        default: ""
 
 # The jobs know nothing about the projects, everything comes from config/
 # through `./generate matrix`.
@@ -44,10 +40,8 @@ jobs:
 
       - name: Read the matrix from the config
         id: matrix
-        env:
-          VERSION: ${{ inputs.version }}
         run: |
-          matrix="$(./generate matrix --version "${VERSION}")"
+          matrix="$(./generate matrix)"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
 
   images:

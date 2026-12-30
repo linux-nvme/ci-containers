@@ -19,7 +19,8 @@ the images. It needs Python 3 with PyYAML and Jinja2:
 | `./generate build` | Do all of it and build the images |
 | `./generate tool <tool> <distro>` | Only build a tool, into `bin/` |
 
-`./generate matrix` and `./generate cleanup` are for the workflows.
+`./generate matrix`, `./generate cleanup` and `./generate release` are for the
+workflows.
 `./generate <command> --help` shows all options.
 
 ## Select images
@@ -90,6 +91,7 @@ only downloaded and verified.
 | `config.py` | Load and check the configuration |
 | `schema.py` | Checks for the types of the values |
 | `build.py` | Render the Dockerfiles, build the images and tools |
+| `release.py` | Add the tags of a release to the published images |
 | `workflows.py` | The job matrices of the GitHub workflows |
 | `cli.py` | The commands and their options |
 
