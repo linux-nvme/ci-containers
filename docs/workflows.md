@@ -34,7 +34,8 @@ that it boots, this isn't tested.
 ## Publishing
 
 `build.yml` runs for each push to `main` and publishes all images as `next`. A
-newer push cancels a build which is still running.
+newer push waits until the running build is done. When there are several, only
+the newest one is built.
 
 ## Release
 
