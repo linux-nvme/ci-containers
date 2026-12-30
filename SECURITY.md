@@ -40,8 +40,9 @@ project. Older versions may not receive security updates.
 ## Scope
 
 This policy applies only to vulnerabilities in the source code of this
-repository. Issues related to third-party dependencies should be reported to the
-respective upstream projects.
+repository, which includes the workflows other repositories call. Issues related
+to third-party dependencies, such as a package in an image, should be reported to
+the respective upstream projects.
 
 Thank you for helping improve the security of this project.
 

@@ -117,7 +117,8 @@ labels:
 
 `bundles.yaml` has the package lists which make sense for any project. This is
 only `kubevirt-runner`, the tools blktests-ci needs to run CI jobs in a VM. All
-others belong to the project. A project can't define a bundle with the name of a shared one.
+others belong to the project. A project can't define a bundle with the name of a
+shared one.
 
 ## Distros
 
@@ -144,3 +145,6 @@ A new distro needs an entry in `distros.yaml`, and depending on the kind:
 - `containerdisk`: a script, `config/containerdisks/<distro>.sh`. It runs as root
   in the VM disk and gets the packages to install as arguments. Not needed for a
   `vm_image`.
+
+Add it to the project in `examples/` as well, pull requests only build that one. A
+test fails if a distro or an architecture is missing there.
