@@ -40,7 +40,7 @@ bundles:
 ```
 
 This is all, the workflows build and publish the images after the merge. The
-pull request checks the config and builds the containers.
+pull request checks the config and builds all images without publishing them.
 
 An image has these keys:
 
