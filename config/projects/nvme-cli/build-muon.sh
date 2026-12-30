@@ -5,6 +5,8 @@
 #
 # Author: Daniel Wagner <dwagner@suse.de>
 
+set -euo pipefail
+
 BUILDDIR="$(pwd)/.build"
 CC=${CC:-"gcc"}
 
@@ -18,21 +20,21 @@ tools_build_samurai() {
     mkdir -p "${BUILDDIR}"/build-tools
     git clone --depth 1 https://github.com/michaelforney/samurai.git \
         "${BUILDDIR}/build-tools/samurai"
-    pushd "${BUILDDIR}/build-tools/samurai" || exit 1
+    pushd "${BUILDDIR}/build-tools/samurai"
 
     CC="${CC}" make
     SAMU="${BUILDDIR}/build-tools/samurai/samu"
 
-    popd || exit 1
+    popd
 
-    cp ${SAMU} .
+    cp "${SAMU}" .
 }
 
 tools_build_muon() {
     mkdir -p "${BUILDDIR}"/build-tools
     git clone --depth 1 --branch "${muon_branch}" "${muon_repo}" \
         "${BUILDDIR}/build-tools/muon"
-    pushd "${BUILDDIR}/build-tools/muon" || exit 1
+    pushd "${BUILDDIR}/build-tools/muon"
 
     CC="${CC}" ninja="${SAMU}" meson setup              \
         -Dprefix="${BUILDDIR}/build-tools"              \
@@ -46,12 +48,13 @@ tools_build_muon() {
     meson compile -C "${BUILDDIR}/build-tools/.build-muon"
     meson test -C "${BUILDDIR}/build-tools/.build-muon"
 
-    popd || exit 1
+    popd
 
     cp "${BUILDDIR}/build-tools/.build-muon/muon" .
 }
 
-export PATH=$PATH:$(pwd)
+PATH="$PATH:$(pwd)"
+export PATH
 
 tools_build_samurai
 tools_build_muon
