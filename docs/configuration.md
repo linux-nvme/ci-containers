@@ -13,7 +13,7 @@ config/
   templates/          the Dockerfile of each distro
   projects/
     nvmetcli.yaml     a project: its images and package lists
-    nvme-cli/*.yaml   the same, split into several files
+    nvme-cli/         the same, split into several files, and a build script
 ```
 
 `generate` checks the configuration each time it runs.
@@ -66,12 +66,12 @@ bundles and isn't published:
 tools:
   muon:
     bundles: [muon]
-    script: scripts/build-muon.sh
+    script: config/projects/nvme-cli/build-muon.sh
     binaries: [samu, muon]
 ```
 
 `script` runs in the staging image and has to leave the `binaries` in the
-directory `bin/`. An image with `tools: [muon]` gets them in `/usr/bin`. All
+directory `bin/`. Its path is relative to the top of the repository. An image with `tools: [muon]` gets them in `/usr/bin`. All
 three keys are needed, and the bundles need a list for each distro the tool is
 used with.
 

@@ -12,7 +12,7 @@ version: 1
 tools:
   muon:
     bundles: [muon]
-    script: scripts/build-muon.sh
+    script: config/projects/nvme-cli/build-muon.sh
     binaries: [samu, muon]
 
 bundles:
