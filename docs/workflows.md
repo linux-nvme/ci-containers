@@ -23,7 +23,9 @@ after the first stage. When an image fails, the others are still built.
 
 ## Pull requests
 
-`pr.yml` builds all images, but publishes nothing. It only runs when something
+`pr.yml` builds all images and those of the project in `examples/`, but publishes
+nothing. The example has an image for each distro, kind and architecture, so a
+change in `distros.yaml` or in the templates is always tested. It only runs when something
 changes which affects the images. A successful build of a VM disk doesn't mean
 that it boots, this isn't tested.
 

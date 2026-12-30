@@ -1,0 +1,46 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+version: 1
+
+# Built from source in a staging image, and copied into the images with
+# "tools: [samurai]".
+tools:
+  samurai:
+    bundles: [example]
+    script: build-samurai.sh
+    binaries: [samu]
+
+bundles:
+  example:
+    debian:
+      - ca-certificates
+      - gcc
+      - git
+      - libc6-dev
+      - make
+      - zlib1g-dev
+    fedora:
+      - gcc
+      - git
+      - make
+      - zlib-devel
+    tumbleweed:
+      - gcc
+      - git
+      - make
+      - zlib-devel
+    alpine:
+      - gcc
+      - git
+      - make
+      - musl-dev
+      - zlib-dev
+    ubuntu:
+      - ca-certificates
+      - git
+      - make

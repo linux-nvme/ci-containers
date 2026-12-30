@@ -13,11 +13,12 @@ from pathlib import Path
 import pytest
 
 from ci_containers import build, cli
-from ci_containers.config import ROOT, Image, load_config
+from ci_containers.config import ROOT, Image, Kind, load_config
 
 from .conftest import LoadProject, image, tool, write_yaml
 
 CONFIG = load_config(cli.DEFAULT_CONFIG)
+EXAMPLE = load_config(ROOT / "examples/projects")
 
 
 @pytest.fixture
@@ -65,7 +66,9 @@ def calls(log: Path) -> list[str]:
     return [line.split()[0] for line in lines]
 
 
-@pytest.mark.parametrize("img", CONFIG.images, ids=lambda img: img.name)
+@pytest.mark.parametrize(
+    "img", CONFIG.images + EXAMPLE.images, ids=lambda img: img.name
+)
 def test_render(img: Image) -> None:
     text = build.render(img)
     assert f'org.opencontainers.image.title="{img.name}"' in text
@@ -77,8 +80,22 @@ def test_render(img: Image) -> None:
         assert f"bin/{binary} " in text
 
 
+def test_example_is_complete() -> None:
+    """Pull requests build the example, so it needs all there is in distros.yaml."""
+    images = {(img.distro, img.kind, img.arch) for img in EXAMPLE.images}
+    for name, distro in EXAMPLE.distros.items():
+        expected = {(name, Kind.CROSS, arch) for arch in distro.get("cross", {})}
+        # The container of a distro with cross arches is only the base of those.
+        if "container" in distro and not expected:
+            expected.add((name, Kind.CONTAINER, ""))
+        if "containerdisk" in distro or "vm_image" in distro:
+            expected.add((name, Kind.CONTAINERDISK, ""))
+        assert expected <= images
+    assert any(img.tools for img in EXAMPLE.images)
+
+
 def test_install_scripts_exist() -> None:
-    for img in CONFIG.images:
+    for img in CONFIG.images + EXAMPLE.images:
         if img.kind == "containerdisk" and not img.vm_image:
             assert (build.INSTALL_DIR / f"{img.distro}.sh").is_file()
 

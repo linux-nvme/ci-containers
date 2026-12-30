@@ -66,6 +66,9 @@ To build one of the images, with Docker or Podman:
 
 [Building locally](building.md) has the details.
 
+The [example project](https://github.com/linux-nvme/ci-containers/tree/main/examples/projects/example)
+has all kinds of images, and a tool which is built from source.
+
 ## 3. Open a pull request
 
 The pull request builds all images without publishing them. A package which
