@@ -14,7 +14,7 @@ Everything which is specific to a project or a distro is in `config/`. The
 
 ```
 config/
-  registry.yaml       where to publish, tags, labels
+  registry.yaml       where to publish, tags, cleanup rules, labels
   distros.yaml        base images, VM images and cross toolchains
   bundles.yaml        package lists for all projects
   projects/
@@ -55,6 +55,7 @@ An image has these keys:
 | `arches` | One image for each (only `cross`) |
 | `foreign_packages` | Packages to install for the arch (only `cross`) |
 | `release_tags` | Instead of those in `config/registry.yaml` |
+| `cleanup` | `false`: never delete old versions from the registry |
 
 A `containerdisk` is a VM disk for [KubeVirt](https://kubevirt.io).
 

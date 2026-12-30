@@ -12,6 +12,12 @@ registry:
   # have its own release_tags.
   tags: [next]
   release_tags: ["{version}", latest]
+  # Weekly cleanup: versions older than cut_off are deleted, except those with
+  # one of the keep_tags. This includes the images of old releases. Images with
+  # "cleanup: false" are left alone.
+  cleanup:
+    cut_off: 1w
+    keep_tags: [latest, next, main]
 
 # Labels of all images, in addition to the title and the description.
 labels:

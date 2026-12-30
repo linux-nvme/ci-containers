@@ -16,20 +16,39 @@ on:
         description: 'Reason for manual trigger'
         required: true
         default: 'Manual trigger'
+      dry-run:
+        description: 'Only list the versions, do not delete them'
+        type: boolean
+        default: true
 jobs:
   clean-ghcr:
     name: cleanup images
     runs-on: ubuntu-latest
     steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Install generate dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: python3-yaml python3-jinja2
+
+      - name: Read what to clean up from the config
+        id: config
+        run: |
+          config="$(./generate cleanup)"
+          echo "${config}" | tee -a "$GITHUB_OUTPUT"
+
       - name: Delete old container images
         uses: snok/container-retention-policy@d3bdcf5ce9b05f685154e4a16c39233b245e3d53 # v3.1.0
         id: retention
         with:
-          image-names: "alpine alpine.staging debian debian.staging fedora fedora.staging tumbleweed tumbleweed.staging ubuntu-cross-armhf ubuntu-cross-ppc64le ubuntu-cross-s390x"
-          cut-off: 1w
+          image-names: ${{ steps.config.outputs.image-names }}
+          cut-off: ${{ steps.config.outputs.cut-off }}
           timestamp-to-use: updated_at
-          image-tags: "!latest !next !main"
-          account: linux-nvme
+          image-tags: ${{ steps.config.outputs.image-tags }}
+          account: ${{ steps.config.outputs.account }}
+          dry-run: ${{ inputs.dry-run || false }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Print Output
