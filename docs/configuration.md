@@ -86,7 +86,7 @@ The defaults fit for a repository on GitHub, so normally nothing is needed here:
 | `url` | `ghcr.io/<owner>` | Where to publish. The workflows can only log in to `ghcr.io` |
 | `tags` | `[next]` | Tags of each build |
 | `release_tags` | `["{version}", latest]` | Additional tags of a release |
-| `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a version |
+| `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a build which wasn't released |
 
 `<owner>` is the owner of the GitHub repository. It comes from the variable
 `GITHUB_REPOSITORY` or the git remote `origin`. A fork publishes its images

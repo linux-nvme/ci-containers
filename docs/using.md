@@ -12,15 +12,13 @@ amd64. [Images](images.md) lists them with their packages.
 |---|---|---|
 | `latest` | with each release of ci-containers | for the CI of a project |
 | `next` | with each change on the `main` branch | to test a change before its release |
-| `v1.40`, ... | never | to see which release an image is from |
+| `v2.0`, ... | never | to always get the same image, or see which release one is from |
 
 A change, for example a new package, is first only in `next`. It gets into
 `latest` with the next [release](workflows.md#release).
 
-```{warning}
-Don't rely on the tag of a release. The [weekly
-cleanup](workflows.md#cleanup) deletes the versions of old releases.
-```
+The images of a release are kept. Those from `v1.39` and before were deleted. A
+version of `next` which didn't get into a release is deleted after a week.
 
 ## In a GitHub workflow
 
