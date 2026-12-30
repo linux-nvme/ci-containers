@@ -7,7 +7,7 @@
 [project]
 name = "ci-containers"
 version = "0"
-description = "Pre-built containers and VM disks for continuous integration"
+description = "Build, publish and release CI containers and VM disks from simple package lists"
 readme = "README.md"
 license = "GPL-2.0-only"
 # The python3 of Ubuntu 24.04, for building locally. The workflows have a newer one.

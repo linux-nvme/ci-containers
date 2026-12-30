@@ -35,9 +35,9 @@ bundles:
 ```
 
 `version` is the version of the [format](configuration.md#version). This defines
-two images, `myproject-debian` and `myproject-fedora`. Each gets
-the packages of the bundle `myproject`. A bundle needs a package list for each
-distro it is used with. An image can have several bundles, also
+two images, `myproject-debian` and `myproject-fedora`. Each gets the packages of
+the bundle `myproject`. A bundle needs a package list for each distro it is used
+with. An image can have several bundles, also
 [those shared by all projects](configuration.md#shared-bundles).
 
 Name the images `<project>-<distro>`, with the type at the end if there is one:
@@ -75,13 +75,20 @@ has all kinds of images, and a tool which is built from source.
 
 ## 3. Add the workflows
 
-Copy them from [In another repository](workflows.md#in-another-repository). With
-the first push to `main` the images are published with the tag `next`, at
+Copy the four files from [Set up a repository](workflows.md#set-up-a-repository).
+With the first push to `main` the images are published with the tag `next`, at
 `ghcr.io/<owner>/<repository>/<image name>`. Make the new packages public if they
-aren't. The first [release](workflows.md#release) adds the tag `latest`.
+aren't.
 
 From then on a pull request builds all images without publishing them. A package
 which doesn't exist in one of the distros fails there.
+
+## 4. Make a release
+
+The tag `latest` exists after the first [release](workflows.md#release). Before it,
+protect the git tags `v*` with a ruleset in the settings of the repository:
+restrict updates and deletions, but not creations, as the workflow creates the
+tag.
 
 ## Large projects
 
@@ -129,7 +136,9 @@ images:
     distros: [fedora]
 ```
 
-The bundle `kubevirt-runner` has the tools for running CI jobs in the VM.
+The shared bundle `kubevirt-runner` has the packages
+[blktests-ci](https://github.com/linux-blktests/blktests-ci) needs to run CI jobs
+in the VM.
 
 ## Cross containers
 

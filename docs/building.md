@@ -3,7 +3,8 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Building locally
 
-`generate` renders the Dockerfiles from the configuration and builds the images. It needs Python 3 with PyYAML and Jinja2:
+`generate` renders the Dockerfiles from the configuration and builds the images.
+It needs Python 3.12 or newer with PyYAML and Jinja2:
 
 - Debian, Ubuntu: `apt install python3-yaml python3-jinja2`
 - Fedora: `dnf install python3-pyyaml python3-jinja2`
@@ -35,8 +36,7 @@ the path of `generate`.
 | `./generate tool <tool> <distro>` | Only build a tool, into `bin/` |
 
 `./generate matrix`, `./generate cleanup` and `./generate release` are for the
-workflows.
-`./generate <command> --help` shows all options.
+workflows. `./generate <command> --help` shows all options.
 
 ## Select images
 
@@ -75,9 +75,9 @@ VM disk the qcow2 file. It isn't checked in.
 
 ## Images with a tool
 
-For an image with a [tool](configuration.md#tools), such as `nvme-cli-debian`, `build`
-first builds the staging image, runs the build script in it and copies the
-binaries to `bin/`. To use what is already there:
+For an image with a [tool](configuration.md#tools), such as `nvme-cli-debian`,
+`build` first builds the staging image, runs the build script in it and copies
+the binaries to `bin/`. To use what is already there:
 
 ```
 ./generate tool muon debian

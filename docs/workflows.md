@@ -3,101 +3,27 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Workflows
 
-The GitHub workflows get their jobs from `./generate matrix`. A new image or
-project needs no change here.
+A repository with projects has four short workflows. They call those of
+ci-containers, which do the work:
 
-ci-containers has the workflows which do the work: `images.yml` to build and
-publish the images, `release.yml` and `registry.yml`. The repositories with
-projects [call them](#in-another-repository) from their own `build.yml`, `pr.yml`,
-`release.yml` and `cleanup.yml`.
-
-## Stages
-
-| Stage | Job | |
+| Workflow | Calls | |
 |---|---|---|
-| 1 | `matrix` | Check the configuration and read the jobs from it |
-| 2 | `staging` | Build the staging images, e.g. `muon-debian-staging` |
-| 3 | `tools` | Build the tools in them, e.g. muon |
-| 4 | `images_with_tools` | Build the images which use a tool, e.g. `nvme-cli-debian` |
+| `pr.yml` | `images.yml` | Build the images of a pull request |
+| `build.yml` | `images.yml` | Build the images of `main` and publish them |
+| `release.yml` | `release.yml` | Release the published images |
+| `cleanup.yml` | `registry.yml` | Delete old builds |
 
-All other images, in the jobs `images` and `containerdisks`, start directly
-after the first stage. When an image fails, the others are still built.
+The jobs come from the configuration, through `./generate matrix`. A new image or
+project needs no change of the workflows.
 
-## Pull requests
+## Set up a repository
 
-`pr.yml` builds all images, but publishes nothing. A successful build of a VM
-disk doesn't mean that it boots, this isn't tested.
+The projects are in the directory `projects/`, for another one set the input
+`config` of the workflows.
 
-In ci-containers it builds the project in `examples/`. That one has an image for
-each distro, kind and architecture, so a change in `distros.yaml` or in the
-templates is always tested.
-
-`check.yml` lints and tests `generate` and the shell scripts.
-
-`docs.yml` builds this guide.
-
-## Publishing
-
-`build.yml` runs for each push to `main` and publishes all images as `next`. A
-newer push waits until the running build is done. When there are several, only
-the newest one is built.
-
-Each image gets a signed attestation of the commit and the workflow it was built
-with, and each container another one with the list of its packages. [Using the images](using.md#verify-where-an-image-comes-from) has the
-command to check it.
-
-## Release
-
-A release doesn't build anything. It gives the images in `next` the additional
-tags, e.g. `v2.0` and `latest`, so `latest` has exactly the images which were
-tested as `next`.
-
-1. Check that the images in `next` work, and that the last run of `build.yml` is
-   done.
-2. Start the workflow *Release* on `main` with the version, e.g. `v2.0`. It only
-   checks the images, unless you turn off `dry-run`.
-3. Start it again without `dry-run`.
-
-`release.yml` runs `./generate release`. This looks up all images first and stops
-if one is missing, wasn't built from the commit which is released or has no valid
-attestation. After the
-images have their tags, the workflow creates the git tag and the release on
-GitHub, with the merged pull requests and the digests of the images.
-
-If a release fails halfway, start it again with the same version, as long as
-there is no newer build in `next`. All projects using `latest` get the new images
-with their next CI run.
-
-A git tag alone doesn't start a release.
-
-## Cleanup
-
-`cleanup.yml` runs every Sunday and deletes the builds which were never
-released and are older than a week. Everything with the tag of a release, `next`
-or `latest` is kept: binaries are built in these images, so it has to be possible
-to look at the image later. The age and the tags can be changed in the
-[configuration](configuration.md#registry).
-
-Deleted versions are gone for good. After a change of these settings, start the
-workflow by hand. It then only lists what it would delete, unless you turn off
-`dry-run`.
-
-An image which is removed from the configuration isn't cleaned up anymore.
-Delete its package on GitHub.
-
-## Release of ci-containers
-
-ci-containers has no images of its own. Its release is a git tag with a release on
-GitHub. The repositories with projects use it once they change the version after
-the `@` in their workflows.
-
-## In another repository
-
-A repository with its own projects calls the workflows of ci-containers. It has
-the projects in the directory `projects/` and four short workflows. The jobs use
-the version of ci-containers which is named after the `@`, so an update of
-ci-containers is an explicit change. For another directory set the input
-`config`.
+The version of ci-containers is after the `@`. It is also the one of the distros
+and templates, so for example a new Fedora version is only used after an update.
+Use the same version in all four files. A commit instead of a tag works as well.
 
 `.github/workflows/build.yml` publishes the images as `next`:
 
@@ -183,6 +109,95 @@ jobs:
       dry-run: ${{ inputs.dry-run || false }}
 ```
 
-To check an attestation of these images, `--repo` is the repository with the
-projects, and `--signer-workflow` is still
-`linux-nvme/ci-containers/.github/workflows/images.yml`.
+Dependabot opens a pull request for a new version of ci-containers, which also
+builds the images with it. The group updates all files together,
+`.github/dependabot.yml`:
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      ci-containers:
+        patterns: ["linux-nvme/ci-containers*"]
+```
+
+## Stages
+
+| Stage | Job | |
+|---|---|---|
+| 1 | `matrix` | Check the configuration and read the jobs from it |
+| 2 | `staging` | Build the staging images, e.g. `muon-debian-staging` |
+| 3 | `tools` | Build the tools in them, e.g. muon |
+| 4 | `images_with_tools` | Build the images which use a tool, e.g. `nvme-cli-debian` |
+
+All other images, in the jobs `images` and `containerdisks`, start directly
+after the first stage. When an image fails, the others are still built.
+
+## Pull requests
+
+`pr.yml` builds all images, but publishes nothing. A successful build of a VM
+disk doesn't mean that it boots, this isn't tested.
+
+## Publishing
+
+`build.yml` runs for each push to `main` and publishes all images as `next`. A
+newer push waits until the running build is done. When there are several, only
+the newest one is built.
+
+Each image gets a signed attestation of the commit and the workflow it was built
+with, and each container another one with the list of its packages.
+[Using the images](using.md#verify-where-an-image-comes-from) has the command to
+check it.
+
+## Release
+
+A release doesn't build anything. It gives the images in `next` the additional
+tags, e.g. `v2.0` and `latest`, so `latest` has exactly the images which were
+tested as `next`.
+
+1. Check that the images in `next` work, and that the last run of `build.yml` is
+   done.
+2. Start the workflow *Release* on `main` with the version, e.g. `v2.0`. It only
+   checks the images, unless you turn off `dry-run`.
+3. Start it again without `dry-run`.
+
+`release.yml` runs `./generate release`. This looks up all images first and stops
+if one is missing, wasn't built from the commit which is released or has no valid
+attestation. After the images have their tags, the workflow creates the git tag and
+the release on GitHub, with the merged pull requests, the digests of the images
+and the version of ci-containers.
+
+If a release fails halfway, start it again with the same version, as long as
+there is no newer build in `next`. All projects using `latest` get the new images
+with their next CI run.
+
+A git tag alone doesn't start a release.
+
+## Cleanup
+
+`cleanup.yml` runs every Sunday and deletes the builds which were never
+released and are older than a week. Everything with the tag of a release, `next`
+or `latest` is kept: binaries are built in these images, so it has to be possible
+to look at the image later. The age and the tags can be changed in the
+[configuration](configuration.md#registry).
+
+Deleted versions are gone for good. After a change of these settings, start the
+workflow by hand. It then only lists what it would delete, unless you turn off
+`dry-run`.
+
+An image which is removed from the configuration isn't cleaned up anymore. Its
+releases stay available.
+
+## ci-containers itself
+
+ci-containers publishes no images. Its pull requests build the project in
+`examples/`, which has an image for each distro, kind and architecture. So a change
+in `distros.yaml` or in the templates is always tested. `check.yml` lints and tests
+`generate` and the shell scripts, `docs.yml` builds this guide.
+
+A release is only a git tag with a release on GitHub. The repositories with
+projects use it once they update the version in their workflows.

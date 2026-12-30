@@ -76,8 +76,8 @@ are in the build script, in the commit of the image. The VM disks have no list.
 
 A tag can point to another image a moment later. To build something which is
 released, look up the digest once, verify it and use the same one for the build,
-`ghcr.io/linux-nvme/containers/nvme-cli-debian@sha256:...`. Then the digest also tells later which
-image was used, and with it the packages.
+`ghcr.io/linux-nvme/containers/nvme-cli-debian@sha256:...`. Then the digest also
+tells later which image was used, and with it the packages.
 
 ## Cross containers
 
