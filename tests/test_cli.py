@@ -3,9 +3,10 @@
 # Copyright (C) 2026 Daniel Wagner
 #
 # Author: Daniel Wagner <wagi@monom.org>
-"""The commands, with the config of this repository."""
+"""The commands, with a small project, and the config of this repository."""
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,8 @@ import pytest
 
 from ci_containers import build, cli
 from ci_containers.config import CONFIG_DIR, Image, load_config
+
+from .conftest import LoadProject, image, tool
 
 CONFIG = load_config(cli.ROOT / CONFIG_DIR)
 
@@ -25,10 +28,33 @@ def _cwd(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def docker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    """Write to a temporary directory and log the calls of Docker."""
-    log = tmp_path / "docker.log"
-    script = tmp_path / "docker"
+def checkout(
+    load_project: LoadProject, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Path:
+    """A checkout with a small project, main() uses it."""
+    load_project(
+        images=[
+            image(distros=["debian", "fedora"]),
+            image(name="tooled", tools=["t"]),
+            image(
+                name="disk-{distro}",
+                kind="containerdisk",
+                bundles=["base"],
+                distros=["debian", "tumbleweed"],
+            ),
+        ],
+        tools={"t": tool(binaries=["a", "b"])},
+    )
+    shutil.copytree(cli.ROOT / build.TEMPLATE_DIR, tmp_path / build.TEMPLATE_DIR)
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def docker(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Log the calls of Docker."""
+    log = checkout / "docker.log"
+    script = checkout / "docker"
     script.write_text(
         f'#!/bin/sh\necho "$*" >> "{log}"\n[ "$1" != create ] || echo cid\n'
         f'[ "$1" != "$FAIL" ] || exit 3\n',
@@ -36,8 +62,6 @@ def docker(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     )
     script.chmod(0o755)
     monkeypatch.setenv("DOCKER", str(script))
-    monkeypatch.setattr("ci_containers.config.BUILD_DIR", tmp_path / "build")
-    monkeypatch.setattr(build, "BIN_DIR", tmp_path / "bin")
     return log
 
 
@@ -47,40 +71,50 @@ def calls(log: Path) -> list[str]:
     return [line.split()[0] for line in lines]
 
 
-@pytest.mark.parametrize("image", CONFIG.images, ids=lambda image: image.name)
-def test_render(image: Image) -> None:
-    text = build.render(image)
-    assert f'org.opencontainers.image.title="{image.name}"' in text
+@pytest.mark.parametrize("img", CONFIG.images, ids=lambda img: img.name)
+def test_render(img: Image) -> None:
+    text = build.render(img)
+    assert f'org.opencontainers.image.title="{img.name}"' in text
     lines = [line.strip(" \\") for line in text.splitlines()]
-    if image.kind != "containerdisk":
-        assert f"FROM {image.base_image}" in lines
-        assert set(image.packages) <= set(lines)
-    for binary in image.binaries:
+    if img.kind != "containerdisk":
+        assert f"FROM {img.base_image}" in lines
+        assert set(img.packages) <= set(lines)
+    for binary in img.binaries:
         assert f"bin/{binary} " in text
 
 
 def test_scripts_exist() -> None:
     for project in CONFIG.projects.values():
-        for tool in project.tools.values():
-            assert (cli.ROOT / tool.script).is_file()
+        for t in project.tools.values():
+            assert (cli.ROOT / t.script).is_file()
 
 
+def test_install_scripts_exist() -> None:
+    for img in CONFIG.images:
+        if img.kind == "containerdisk" and not img.vm_image:
+            assert (cli.ROOT / build.INSTALL_DIR / f"{img.distro}.sh").is_file()
+
+
+@pytest.mark.usefixtures("checkout")
 def test_list(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["list", "--project", "nvmetcli", "--kind", "container"]) == 0
+    assert cli.main(["list", "--project", "proj", "--kind", "container"]) == 0
     names = [line.split()[0] for line in capsys.readouterr().out.splitlines()]
-    assert names == ["nvmetcli-debian", "nvmetcli-fedora", "nvmetcli-tumbleweed"]
+    assert names == ["proj-debian", "proj-fedora", "tooled"]
 
 
+@pytest.mark.usefixtures("checkout")
 def test_list_hides_staging(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["list"]) == 0
     assert "staging" not in capsys.readouterr().out
 
 
+@pytest.mark.usefixtures("checkout")
 def test_no_match(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["list", "--name", "nope"]) == 1
     assert capsys.readouterr().err == "error: no image matches the given options\n"
 
 
+@pytest.mark.usefixtures("checkout")
 @pytest.mark.parametrize("command", ["matrix", "cleanup"])
 def test_matrix_is_one_line(command: str, capsys: pytest.CaptureFixture[str]) -> None:
     """The workflows write it to $GITHUB_OUTPUT."""
@@ -91,14 +125,14 @@ def test_matrix_is_one_line(command: str, capsys: pytest.CaptureFixture[str]) ->
 
 
 def test_build(docker: Path) -> None:
-    assert cli.main(["build", "--name", "fedora"]) == 0
+    assert cli.main(["build", "--name", "proj-fedora"]) == 0
     assert calls(docker) == ["build"]
-    assert (docker.parent / "build/fedora/Dockerfile").is_file()
+    assert (docker.parent / "build/proj-fedora/Dockerfile").is_file()
 
 
 def test_build_with_tool(docker: Path) -> None:
     """The staging image first, then the tool, then the image."""
-    assert cli.main(["build", "--name", "debian"]) == 0
+    assert cli.main(["build", "--name", "tooled"]) == 0
     assert calls(docker) == [
         "build",
         "create",
@@ -112,34 +146,66 @@ def test_build_with_tool(docker: Path) -> None:
 
 
 def test_build_no_tools(docker: Path) -> None:
-    assert cli.main(["build", "--no-tools", "--name", "debian"]) == 0
+    assert cli.main(["build", "--no-tools", "--name", "tooled"]) == 0
     assert calls(docker) == ["build"]
 
 
+@pytest.mark.usefixtures("checkout")
+@pytest.mark.parametrize(
+    ("distro", "grow", "base_image", "packages"),
+    [
+        ("debian", [], "disks/debian:13", ["git", "make"]),
+        ("tumbleweed", ["--grow", "/dev/sda3", "2G"], "disks/tumbleweed:1", ["git"]),
+    ],
+)
+def test_prepare_containerdisk(
+    monkeypatch: pytest.MonkeyPatch,
+    distro: str,
+    grow: list[str],
+    base_image: str,
+    packages: list[str],
+) -> None:
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        build, "run", lambda *cmd, **_: commands.append([str(arg) for arg in cmd])
+    )
+    assert cli.main(["prepare", "--name", f"disk-{distro}"]) == 0
+    assert commands == [
+        [
+            "scripts/build-containerdisk.sh",
+            *grow,
+            base_image,
+            f"config/containerdisks/{distro}.sh",
+            f"build/disk-{distro}/{distro}-proj.qcow2",
+            *packages,
+        ]
+    ]
+
+
 def test_tool_no_image(docker: Path) -> None:
-    assert cli.main(["tool", "--no-image", "muon", "debian"]) == 0
+    assert cli.main(["tool", "--no-image", "t", "debian"]) == 0
     assert calls(docker) == ["create", "cp", "start", "cp", "cp", "rm"]
 
 
 def test_failed_tool(docker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The exit code is that of Docker, and the container is removed."""
     monkeypatch.setenv("FAIL", "start")
-    assert cli.main(["tool", "--no-image", "muon", "debian"]) == 3
+    assert cli.main(["tool", "--no-image", "t", "debian"]) == 3
     assert calls(docker) == ["create", "cp", "start", "rm"]
 
 
 def test_docker_missing(docker: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["build", "--docker", "no-such-cmd", "--name", "fedora"]) == 1
+    assert cli.main(["build", "--docker", "no-such-cmd", "--name", "proj-fedora"]) == 1
     assert "no-such-cmd" in capsys.readouterr().err
 
 
 def test_launcher(tmp_path: Path) -> None:
     """./generate works from any directory."""
     result = subprocess.run(
-        [sys.executable, cli.ROOT / "generate", "list", "--name", "fedora"],
+        [sys.executable, cli.ROOT / "generate", "list"],
         cwd=tmp_path,
         text=True,
         capture_output=True,
         check=True,
     )
-    assert result.stdout.startswith("fedora ")
+    assert result.stdout

@@ -19,6 +19,10 @@ from ci_containers.config import Config, load_config
 DISTROS: dict[str, Any] = {
     "debian": {"container": "debian:13", "containerdisk": "disks/debian:13"},
     "fedora": {"container": "fedora:45"},
+    "tumbleweed": {
+        "containerdisk": "disks/tumbleweed:1",
+        "grow": {"partition": "/dev/sda3", "size": "2G"},
+    },
     "freebsd": {
         "vm_image": {
             "version": "15",
@@ -38,7 +42,12 @@ DISTROS: dict[str, Any] = {
     },
 }
 BUNDLES: dict[str, Any] = {
-    "base": {"debian": ["git", "make"], "fedora": ["git"], "ubuntu": ["git"]},
+    "base": {
+        "debian": ["git", "make"],
+        "fedora": ["git"],
+        "tumbleweed": ["git"],
+        "ubuntu": ["git"],
+    },
     "extra": {"debian": ["make", "jq"]},
 }
 

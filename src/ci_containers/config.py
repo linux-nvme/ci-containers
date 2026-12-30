@@ -99,6 +99,8 @@ class Image:
     arch: str = ""
     cross: dict[str, Any] = field(default_factory=dict)
     vm_image: dict[str, str] = field(default_factory=dict)
+    # The partition of a containerDisk to enlarge, and by how much.
+    grow: dict[str, str] = field(default_factory=dict)
     tools: list[Tool] = field(default_factory=list)
     # The image for building a tool, it isn't published.
     staging: bool = False
@@ -388,6 +390,7 @@ class _ImageLoader:
             base_image=base.get(base_key, ""),
             cross=cross,
             vm_image=vm_image,
+            grow=base.get("grow", {}) if kind is Kind.CONTAINERDISK else {},
             tools=tools,
             staging=staging,
         )

@@ -8,7 +8,8 @@
 # Build the customized containerDisk qcow2: extract the base cloud image out of
 # its KubeVirt containerDisk and install the packages. `./generate prepare`
 # calls this with the values from config/, and the Dockerfile next to the
-# output then packages it as a scratch containerDisk.
+# output then packages it as a scratch containerDisk. What differs between the
+# distros is in the install script, see config/containerdisks.
 #
 # The tools are injected by mounting the guest filesystem with libguestfs
 # (guestmount, which needs no network) and running the guest's own package
@@ -22,11 +23,18 @@
 
 set -euo pipefail
 
-usage="usage: build-containerdisk.sh <distro> <base image> <package,...> <output.qcow2>"
-distro="${1:?$usage}"
-base_image="${2:?$usage}"
-packages="${3:?$usage}"
-qcow="${4:?$usage}"
+usage="usage: build-containerdisk.sh [--grow <partition> <size>] <base image> <install script> <output.qcow2> <package>..."
+grow_partition=""
+grow_size=""
+if [ "${1-}" = "--grow" ]; then
+    grow_partition="${2:?$usage}"
+    grow_size="$(numfmt --from=iec "${3:?$usage}")"
+    shift 3
+fi
+base_image="${1:?$usage}"
+install_name="${2:?$usage}"
+qcow="${3:?$usage}"
+shift 3
 DOCKER="${DOCKER:-docker}"
 
 libguestfs_env=()
@@ -39,9 +47,10 @@ sudo_guestfs() { sudo env "${libguestfs_env[@]}" "$@"; }
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
+install_script="$(cat "$install_name")"
 
 builddir="$(dirname "$qcow")"
-workdir="${builddir}/.extract-${distro}"
+workdir="${builddir}/.extract"
 mnt="$(mktemp -d)"
 guestmount_pid="${workdir}/guestmount.pid"
 
@@ -61,47 +70,15 @@ if [ -z "$src" ]; then
     exit 1
 fi
 
-if [ "$distro" = "tumbleweed" ]; then
+if [ -n "$grow_partition" ]; then
     disk_bytes="$(sudo qemu-img info --output=json "$src" |
         python3 -c 'import json, sys; print(json.load(sys.stdin)["virtual-size"])')"
-    bigger_tumbleweed="${workdir}/bigger_tumbleweed.qcow2"
-    qemu-img create -f qcow2 "$bigger_tumbleweed" "$((disk_bytes + 2 * 1024 * 1024 * 1024))"
+    bigger="${workdir}/bigger.qcow2"
+    qemu-img create -f qcow2 "$bigger" "$((disk_bytes + grow_size))"
     sudo_guestfs virt-resize --unknown-filesystems error \
-        --expand /dev/sda3 "$src" "$bigger_tumbleweed"
-    src="$bigger_tumbleweed"
+        --expand "$grow_partition" "$src" "$bigger"
+    src="$bigger"
 fi
-
-# Package-manager invocation per distro, mirroring what `virt-customize
-# --install` runs so the resulting image is equivalent.
-case "$distro" in
-    debian)
-        # --force-unsafe-io skips dpkg's per-file fsync (needless durability
-        # that is very slow over the guestmount FUSE); APT::Sandbox::User=root
-        # avoids apt trying to drop to the _apt user, which cannot read the
-        # root-only FUSE mount. Neither changes which packages get installed.
-        install_cmd="export DEBIAN_FRONTEND=noninteractive
-apt_opts='-q -y -o APT::Sandbox::User=root -o Dpkg::Options::=--force-confnew -o Dpkg::Options::=--force-unsafe-io'
-apt-get \$apt_opts update
-apt-get \$apt_opts install ${packages//,/ }"
-        ;;
-    fedora)
-        install_cmd="dnf -y install ${packages//,/ }"
-        ;;
-    tumbleweed)
-        # kernel-default-base (pre-installed in the base containerdisk) conflicts
-        # with kernel-default; remove it first (only if kernel-default is being
-        # installed) so the zypper install succeeds.
-        rm_cmd=""
-        if [[ ",${packages}," == *",kernel-default,"* ]]; then
-            rm_cmd="zypper -n rm kernel-default-base; "
-        fi
-        install_cmd="${rm_cmd}zypper -n in -l ${packages//,/ }"
-        ;;
-    *)
-        echo "error: unknown distro '${distro}'" >&2
-        exit 1
-        ;;
-esac
 
 # A bind/pseudo mount can momentarily report "busy" right after the chroot
 # exits. Retry a few times and fall back to a lazy unmount so cleanup never
@@ -162,7 +139,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Installing into ${distro}: ${packages}"
+echo "Installing with ${install_name}: $*"
 sudo_guestfs guestmount -a "$src" -i --rw --pid-file "$guestmount_pid" "$mnt"
 mounted=1
 sudo mount --bind /dev "$mnt/dev"
@@ -178,54 +155,12 @@ else
     sudo cp --remove-destination /etc/resolv.conf "$mnt/etc/resolv.conf"
 fi
 
-sudo chroot "$mnt" /bin/bash -c "$install_cmd"
+# Passed as an argument, so the package manager can't read it from stdin.
+sudo chroot "$mnt" /bin/bash -c "$install_script" "$install_name" "$@"
 
 sudo rm -f "$mnt/etc/resolv.conf"
 if sudo test -e "$mnt/etc/resolv.conf.ci-orig" || sudo test -L "$mnt/etc/resolv.conf.ci-orig"; then
     sudo mv "$mnt/etc/resolv.conf.ci-orig" "$mnt/etc/resolv.conf"
-fi
-
-# Fedora boots SELinux enforcing, but the tools we inject offline end up
-# unlabelled: dnf under the guestmount chroot cannot apply SELinux file
-# contexts, and an offline relabel is not possible on the CI runner either. Set
-# SELinux permissive so the VM boots (denials are logged, not enforced).
-if [ "$distro" = "fedora" ] && sudo test -f "$mnt/etc/selinux/config"; then
-    sudo sed -i 's/^SELINUX=.*/SELINUX=permissive/' "$mnt/etc/selinux/config"
-fi
-
-# openSUSE installs a kernel (kernel-default) here, and its %posttrans runs
-# grub2-mkconfig and dracut *inside* the guestmount chroot, where the guest
-# root filesystem is a libguestfs FUSE mount and the host's /proc,/sys,/dev are
-# bind-mounted in. That corrupts the image in two ways that make it unbootable
-# under KubeVirt:
-#   * grub2-mkconfig probes the root device, sees the guest '/' backed by the
-#     guestmount FUSE mount, and bakes "root=/dev/fuse" into grub.cfg. The guest
-#     then hangs forever early in boot waiting for the dev-fuse.device unit.
-#   * dracut builds a hostonly initramfs tuned to the build runner, which can
-#     omit the virtio_blk/xfs (and virtiofs) drivers the KubeVirt VM needs.
-# Repair both: rebuild a generic initramfs for the installed kernel and rewrite
-# the bogus root= to the real root device taken from the guest's fstab.
-if [ "$distro" = "tumbleweed" ]; then
-    sudo chroot "$mnt" /bin/bash -euo pipefail -s <<'REPAIR'
-kver="$(ls -1 /lib/modules | sort -V | tail -n1)"
-echo "build-containerdisk: regenerating generic initramfs for ${kver}"
-rm -f "/boot/initrd-${kver}"
-dracut --force --no-hostonly "/boot/initrd-${kver}" "${kver}"
-
-root_spec="$(awk '$1 !~ /^#/ && $2 == "/" { print $1; exit }' /etc/fstab)"
-[ -n "${root_spec}" ] || { echo "error: no '/' entry found in /etc/fstab" >&2; exit 1; }
-while IFS= read -r cfg; do
-    if grep -q 'root=/dev/fuse' "${cfg}"; then
-        echo "build-containerdisk: rewriting root=/dev/fuse -> root=${root_spec} in ${cfg}"
-        sed -i "s#root=/dev/fuse#root=${root_spec}#g" "${cfg}"
-    fi
-done < <(find /boot -name grub.cfg)
-
-if grep -rIq 'root=/dev/fuse' /boot; then
-    echo "error: root=/dev/fuse still present under /boot after repair" >&2
-    exit 1
-fi
-REPAIR
 fi
 
 unmount_guest

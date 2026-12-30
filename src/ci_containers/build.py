@@ -16,6 +16,8 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from .config import CONFIG_DIR, Config, Image, Kind, Tool
 
 TEMPLATE_DIR = CONFIG_DIR / "templates"
+# The scripts which install the packages into a VM disk, one for each distro.
+INSTALL_DIR = CONFIG_DIR / "containerdisks"
 BIN_DIR = Path("bin")
 
 
@@ -79,12 +81,14 @@ def prepare(image: Image, docker: str) -> None:
             disk,
         )
     else:
+        grow = image.grow
         run(
             "scripts/build-containerdisk.sh",
-            image.distro,
+            *(["--grow", grow["partition"], grow["size"]] if grow else []),
             image.base_image,
-            ",".join(image.packages),
+            INSTALL_DIR / f"{image.distro}.sh",
             disk,
+            *image.packages,
             env=os.environ | {"DOCKER": docker},
         )
 
