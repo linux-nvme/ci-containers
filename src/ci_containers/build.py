@@ -11,9 +11,10 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound
 
 from .config import CONFIG_DIR, Config, Image, Kind, Tool
+from .errors import Error
 
 TEMPLATE_DIR = CONFIG_DIR / "templates"
 # The scripts which install the packages into a VM disk, one for each distro.
@@ -53,9 +54,13 @@ def render(image: Image) -> str:
         lstrip_blocks=True,
         undefined=StrictUndefined,
     )
-    return env.get_template(template).render(
-        image=image, labels=image.project.labels, binaries=image.binaries
-    )
+    try:
+        return env.get_template(template).render(
+            image=image, labels=image.project.labels, binaries=image.binaries
+        )
+    except TemplateNotFound as e:
+        path = TEMPLATE_DIR / str(e.name)
+        raise Error(f"image '{image.name}': {path} is missing") from None
 
 
 def write_dockerfile(image: Image) -> None:
@@ -82,11 +87,14 @@ def prepare(image: Image, docker: str) -> None:
         )
     else:
         grow = image.grow
+        script = INSTALL_DIR / f"{image.distro}.sh"
+        if not script.is_file():
+            raise Error(f"image '{image.name}': {script} is missing")
         run(
             "scripts/build-containerdisk.sh",
             *(["--grow", grow["partition"], grow["size"]] if grow else []),
             image.base_image,
-            INSTALL_DIR / f"{image.distro}.sh",
+            script,
             disk,
             *image.packages,
             env=os.environ | {"DOCKER": docker},

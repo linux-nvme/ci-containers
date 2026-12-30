@@ -88,6 +88,7 @@ only downloaded and verified.
 | Module | |
 |---|---|
 | `config.py` | Load and check the configuration |
+| `schema.py` | Checks for the types of the values |
 | `build.py` | Render the Dockerfiles, build the images and tools |
 | `workflows.py` | The job matrices of the GitHub workflows |
 | `cli.py` | The commands and their options |
