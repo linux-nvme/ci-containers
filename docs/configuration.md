@@ -17,7 +17,8 @@ config/
     nvme-cli/         the same, split into several files, and a build script
 ```
 
-`generate` checks the configuration each time it runs.
+`generate` checks the configuration each time it runs. All single values are
+strings, so put quotes around something like `"1.0"` or `"yes"`.
 
 ## Projects
 

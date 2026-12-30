@@ -18,6 +18,7 @@ from typing import Any
 import yaml
 
 from .errors import Error
+from .schema import Check, dict_of, list_of, record, text
 
 CONFIG_DIR = Path("config")
 BUILD_DIR = Path("build")
@@ -35,16 +36,69 @@ class Kind(StrEnum):
     CONTAINERDISK = "containerdisk"
 
 
-# The keys allowed in the config, for an image also those of each kind.
-COMMON_KEYS = {"distros", "bundles"}
-PROJECT_KEYS = {"version", "images", "bundles", "tools", "registry", "labels"}
-REGISTRY_KEYS = {"url", "tags", "release_tags", "cleanup_after"}
-TOOL_KEYS = {"bundles", "script", "binaries"}
-IMAGE_KEYS = {"name", "kind", "description", "bundles", "distros"}
-KIND_KEYS: dict[Kind, set[str]] = {
-    Kind.CONTAINER: {"tools"},
-    Kind.CROSS: {"arches", "foreign_packages"},
-    Kind.CONTAINERDISK: set(),
+# What the config files may have. Whether e.g. a bundle exists is checked later,
+# when all files are loaded.
+BUNDLES = dict_of(dict_of(list_of(text)))
+DISTRO = record(
+    required={},
+    optional={
+        "container": text,
+        "containerdisk": text,
+        "grow": record({"partition": text, "size": text}, {}),
+        "vm_image": record({"url": text, "sha512": text}, {"version": text}),
+        "cross": dict_of(
+            record({"dpkg_arch": text, "apt_repo": text, "packages": list_of(text)}, {})
+        ),
+    },
+)
+COMMON_FILE = record({}, {"distros": dict_of(DISTRO), "bundles": BUNDLES})
+PROJECT_FILE = record(
+    required={},
+    optional={
+        "images": list_of(
+            record(
+                required={
+                    "name": text,
+                    "description": text,
+                    "distros": list_of(text),
+                },
+                optional={
+                    "kind": text,
+                    "bundles": list_of(text),
+                    "tools": list_of(text),
+                    "arches": list_of(text),
+                    "foreign_packages": list_of(text),
+                },
+            )
+        ),
+        "bundles": BUNDLES,
+        "tools": dict_of(
+            record(
+                required={
+                    "bundles": list_of(text),
+                    "script": text,
+                    "binaries": list_of(text),
+                },
+                optional={},
+            )
+        ),
+        "registry": record(
+            required={},
+            optional={
+                "url": text,
+                "tags": list_of(text),
+                "release_tags": list_of(text),
+                "cleanup_after": text,
+            },
+        ),
+        "labels": dict_of(text),
+    },
+)
+# The keys of an image which only one kind has.
+KIND_KEYS = {
+    "tools": Kind.CONTAINER,
+    "arches": Kind.CROSS,
+    "foreign_packages": Kind.CROSS,
 }
 
 # The packages of each bundle: name -> distro -> packages.
@@ -134,7 +188,8 @@ class Image:
     @property
     def vm_image_url(self) -> str:
         """Where to download the released VM image."""
-        return self.vm_image["url"].format(**self.vm_image)
+        where = f"distro '{self.distro}': vm_image, url"
+        return format_text(where, self.vm_image["url"], **self.vm_image)
 
     @property
     def binaries(self) -> list[str]:
@@ -163,26 +218,34 @@ class Loader(yaml.SafeLoader):
     def construct_mapping(
         self, node: yaml.MappingNode, deep: bool = False
     ) -> dict[Hashable, Any]:
-        keys = Counter(self.construct_object(k, deep=True) for k, _ in node.value)
+        # First the parent, it rejects keys which can't be counted.
+        mapping = super().construct_mapping(node, deep)
+        keys = Counter(self.construct_object(key, deep=True) for key, _ in node.value)
         for key, count in keys.items():
             if count > 1:
                 raise Error(f"{node.start_mark.name}: duplicate key '{key}'")
-        return super().construct_mapping(node, deep)
+        return mapping
 
 
 def load_files(
-    files: Iterable[Path], allowed: set[str], version: int | None = None
+    files: Iterable[Path], check: Check, version: int | None = None
 ) -> dict[str, Any]:
     """Load and merge YAML files. Lists are joined, keys must be unique."""
     merged: dict[str, Any] = {}
     for path in files:
         with path.open(encoding="utf-8") as f:
-            data = yaml.load(f, Loader) or {}
+            try:
+                data = yaml.load(f, Loader)
+            except yaml.YAMLError as e:
+                raise Error(f"{path}: invalid YAML: {e}") from None
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            raise Error(f"{path}: has to be a mapping")
         if version is not None and data.pop("version", None) != version:
             raise Error(f"{path}: needs 'version: {version}'")
+        check(str(path), data)
         for key, value in data.items():
-            if key not in allowed:
-                raise Error(f"{path}: unknown key '{key}'")
             if key not in merged:
                 merged[key] = value
             elif isinstance(value, list):
@@ -219,7 +282,10 @@ def github_repository() -> str:
 
 def load_config(directory: Path) -> Config:
     """Load the config from a directory and check it."""
-    common = load_files(sorted(directory.glob("*.yaml")), COMMON_KEYS)
+    common = load_files(sorted(directory.glob("*.yaml")), COMMON_FILE)
+    for key in "distros", "bundles":
+        if key not in common:
+            raise Error(f"{directory}: no file has '{key}'")
     distros = common["distros"]
     repository = github_repository()
     projects: dict[str, Project] = {}
@@ -227,11 +293,13 @@ def load_config(directory: Path) -> Config:
 
     # A project is either a file or a directory with files.
     for path in sorted((directory / "projects").iterdir()):
+        if not path.is_dir() and path.suffix != ".yaml":
+            raise Error(f"{path}: neither a directory nor a .yaml file")
         name = path.stem
         if name in projects:
             raise Error(f"{name}: both a file and a directory")
         files = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
-        data = load_files(files, PROJECT_KEYS, FORMAT_VERSION)
+        data = load_files(files, PROJECT_FILE, FORMAT_VERSION)
         projects[name] = _load_project(name, data, repository)
         images += _ImageLoader(projects[name], data, distros, common["bundles"]).load()
 
@@ -239,23 +307,26 @@ def load_config(directory: Path) -> Config:
     return Config(distros=distros, projects=projects, images=images)
 
 
-def _load_project(name: str, data: dict[str, Any], repository: str) -> Project:
-    registry = data.get("registry", {})
-    for key in registry:
-        if key not in REGISTRY_KEYS:
-            raise Error(f"{name}: unknown key '{key}' in registry")
+def format_text(where: str, template: str, **values: str) -> str:
+    """Replace the placeholders."""
+    try:
+        return template.format(**values)
+    except KeyError as e:
+        raise Error(f"{where}: unknown placeholder {e} in '{template}'") from None
+    except (AttributeError, IndexError, ValueError):
+        raise Error(f"{where}: invalid placeholder in '{template}'") from None
 
-    tools = {}
-    for tool, spec in data.get("tools", {}).items():
-        if set(spec) != TOOL_KEYS:
-            keys = ", ".join(sorted(TOOL_KEYS))
-            raise Error(f"{name}: tool '{tool}' needs the keys {keys}")
-        tools[tool] = Tool(
+
+def _load_project(name: str, data: dict[str, Any], repository: str) -> Project:
+    tools = {
+        tool: Tool(
             name=tool,
             bundles=spec["bundles"],
             script=Path(spec["script"]),
             binaries=spec["binaries"],
         )
+        for tool, spec in data.get("tools", {}).items()
+    }
 
     # The defaults come from the GitHub repository.
     owner = repository.split("/")[0]
@@ -265,9 +336,19 @@ def _load_project(name: str, data: dict[str, Any], repository: str) -> Project:
         "org.opencontainers.image.url": source,
         "org.opencontainers.image.vendor": owner,
     }
+    registry = Registry(
+        **{"url": f"ghcr.io/{owner.lower()}"} | data.get("registry", {})
+    )
+    if "/" not in registry.url:
+        raise Error(f"{name}: registry, url: has to be <registry>/<owner>")
+    # Only a release has a version.
+    for tag in registry.tags:
+        format_text(f"{name}: registry, tags", tag)
+    for tag in registry.release_tags:
+        format_text(f"{name}: registry, release_tags", tag, version="1")
     return Project(
         name=name,
-        registry=Registry(**{"url": f"ghcr.io/{owner.lower()}"} | registry),
+        registry=registry,
         labels=labels | data.get("labels", {}),
         tools=tools,
     )
@@ -303,20 +384,16 @@ class _ImageLoader:
         return images + list(staging.values())
 
     def _images(self, spec: dict[str, Any]) -> Iterator[Image]:
-        where = f"{self.project.name}: image '{spec.get('name')}'"
+        where = f"{self.project.name}: image '{spec['name']}'"
         try:
             kind = Kind(spec.get("kind", Kind.CONTAINER))
         except ValueError:
             raise Error(f"{where}: unknown kind '{spec['kind']}'") from None
         for key in spec:
-            if key not in IMAGE_KEYS | KIND_KEYS[kind]:
+            if KIND_KEYS.get(key, kind) is not kind:
                 raise Error(f"{where}: unknown key '{key}' for kind {kind}")
-        required = ["name", "description", "distros"]
-        if kind is Kind.CROSS:
-            required.append("arches")
-        for key in required:
-            if key not in spec:
-                raise Error(f"{where}: '{key}' is missing")
+        if kind is Kind.CROSS and "arches" not in spec:
+            raise Error(f"{where}: 'arches' is missing")
 
         for distro in spec["distros"]:
             if distro not in self.distros:
@@ -367,11 +444,10 @@ class _ImageLoader:
         if not vm_image and base_key not in base:
             raise Error(f"{where}: distro '{distro}' has no '{base_key}' image")
 
-        try:
-            name = spec["name"].format(distro=distro, arch=arch)
-            description = spec["description"].format(distro=distro, arch=arch)
-        except KeyError as e:
-            raise Error(f"{where}: unknown placeholder {e}") from None
+        name, description = (
+            format_text(where, spec[key], distro=distro, arch=arch)
+            for key in ("name", "description")
+        )
 
         tools = []
         for tool in spec.get("tools", []):

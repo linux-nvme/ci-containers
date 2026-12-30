@@ -127,9 +127,9 @@ def test_project_directory(config_dir: Path) -> None:
     [
         ({"version": 2}, "needs 'version: 1'"),
         ({"imags": []}, "unknown key 'imags'"),
-        ({"registry": {"uri": "x"}}, "unknown key 'uri' in registry"),
+        ({"registry": {"uri": "x"}}, "registry: unknown key 'uri'"),
         ({"bundles": {"base": {}}}, "bundle 'base' already defined"),
-        ({"tools": {"t": {"script": "x"}}}, "tool 't' needs the keys"),
+        ({"tools": {"t": {"script": "x"}}}, "tools, t: 'bundles' is missing"),
         ({"images": [image(kind="vm")]}, "unknown kind 'vm'"),
         ({"images": [image(arches=["x"])]}, "unknown key 'arches' for kind container"),
         ({"images": [{"name": "x"}]}, "'description' is missing"),
@@ -150,6 +150,19 @@ def test_project_directory(config_dir: Path) -> None:
         ),
         ({"images": [image(distros=["freebsd"])]}, "has no 'container' image"),
         ({"images": [image(name="{foo}")]}, "unknown placeholder 'foo'"),
+        ({"images": [image(name="{")]}, "invalid placeholder in '{'"),
+        ({"registry": {"tags": ["{version}"]}}, "unknown placeholder 'version'"),
+        ({"registry": {"release_tags": ["{v}"]}}, "unknown placeholder 'v'"),
+        ({"registry": {"url": "ghcr.io"}}, "has to be <registry>/<owner>"),
+        ({"images": None}, "images: has to be a list, but is empty"),
+        (
+            {"images": [image(), image(distros="debian")]},
+            "images, entry 2, distros: has to be a list, but is 'debian'",
+        ),
+        ({"images": [image(name=["x"])]}, "name: has to be a string, but is a list"),
+        ({"labels": ["x"]}, "labels: has to be a mapping, but is a list"),
+        ({"labels": {"a": 1.0}}, "labels, a: has to be a string, put quotes"),
+        ({"labels": {True: "x"}}, "key True: has to be a string, put quotes"),
         ({"images": [image(tools=["t"])]}, "unknown tool 't'"),
         ({"images": [image(), image()]}, "'proj-debian' is defined more than once"),
         (
@@ -173,6 +186,39 @@ def test_vm_image_with_bundles(config_dir: Path, load_project: LoadProject) -> N
     spec = image(kind="containerdisk", distros=["freebsd"], bundles=["base"])
     with pytest.raises(Error, match="can't install bundles into the VM image"):
         load_project(images=[spec])
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("version: 1\nimages: [\n", r"proj.yaml: invalid YAML: (.|\n)*line 3"),
+        ("version: 1\nlabels: {{x}}\n", "invalid YAML"),
+        ("- version: 1\n", "has to be a mapping"),
+        ("", "needs 'version: 1'"),
+    ],
+)
+def test_invalid_file(config_dir: Path, content: str, message: str) -> None:
+    (config_dir / "projects/proj.yaml").write_text(content, encoding="utf-8")
+    with pytest.raises(Error, match=message):
+        load_config(config_dir)
+
+
+def test_other_file(config_dir: Path) -> None:
+    (config_dir / "projects/proj.yml").touch()
+    with pytest.raises(Error, match="neither a directory nor a"):
+        load_config(config_dir)
+
+
+def test_no_distros(config_dir: Path) -> None:
+    (config_dir / "distros.yaml").unlink()
+    with pytest.raises(Error, match="no file has 'distros'"):
+        load_config(config_dir)
+
+
+def test_invalid_distro(config_dir: Path) -> None:
+    write_yaml(config_dir / "distros.yaml", {"distros": {"x": {"contaner": "x"}}})
+    with pytest.raises(Error, match="distros, x: unknown key 'contaner'"):
+        load_config(config_dir)
 
 
 def test_duplicate_key(config_dir: Path) -> None:

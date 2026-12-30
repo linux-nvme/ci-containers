@@ -46,6 +46,7 @@ def checkout(
         tools={"t": tool(binaries=["a", "b"])},
     )
     shutil.copytree(cli.ROOT / build.TEMPLATE_DIR, tmp_path / build.TEMPLATE_DIR)
+    shutil.copytree(cli.ROOT / build.INSTALL_DIR, tmp_path / build.INSTALL_DIR)
     monkeypatch.setattr(cli, "ROOT", tmp_path)
     return tmp_path
 
@@ -180,6 +181,22 @@ def test_prepare_containerdisk(
             *packages,
         ]
     ]
+
+
+@pytest.mark.usefixtures("checkout")
+@pytest.mark.parametrize(
+    ("name", "missing"),
+    [
+        ("proj-fedora", build.TEMPLATE_DIR / "Dockerfile.fedora.j2"),
+        ("disk-debian", build.INSTALL_DIR / "debian.sh"),
+    ],
+)
+def test_missing_file(
+    capsys: pytest.CaptureFixture[str], name: str, missing: Path
+) -> None:
+    (cli.ROOT / missing).unlink()
+    assert cli.main(["prepare", "--name", name]) == 1
+    assert capsys.readouterr().err == f"error: image '{name}': {missing} is missing\n"
 
 
 def test_tool_no_image(docker: Path) -> None:
