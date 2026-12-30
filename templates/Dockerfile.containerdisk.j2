@@ -8,3 +8,4 @@
 # build context is the directory holding the customized qcow2 ({{ variant }}/build).
 FROM scratch
 COPY --chown=107:107 {{ distro }}-{{ variant }}.qcow2 /disk/{{ distro }}-{{ variant }}.qcow2
+{% include "labels.j2" %}

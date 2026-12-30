@@ -1,0 +1,18 @@
+{#
+SPDX-License-Identifier: GPL-2.0-only
+
+Copyright (C) 2026 Daniel Wagner
+
+Author: Daniel Wagner <wagi@monom.org>
+
+Set all of these: images inherit the labels of their base image, e.g.
+Tumbleweed sets its own title, source, url and vendor.
+#}
+{% if image %}
+
+LABEL org.opencontainers.image.title="{{ image }}" \
+      org.opencontainers.image.description="{{ description }}" \
+      org.opencontainers.image.source="https://github.com/linux-nvme/ci-containers" \
+      org.opencontainers.image.url="https://github.com/linux-nvme/ci-containers" \
+      org.opencontainers.image.vendor="linux-nvme"
+{% endif %}
