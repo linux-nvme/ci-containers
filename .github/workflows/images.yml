@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       publish:
-        description: "Push the images to the registry, needs packages: write"
+        description: "Push the images to the registry and attest them"
         type: boolean
         required: true
       version:
@@ -66,6 +66,7 @@ jobs:
         uses: ./.github/actions/build-image
         with:
           name: ${{ matrix.name }}
+          url: ${{ matrix.url }}
           context: ${{ matrix.context }}
           dockerfile: ${{ matrix.dockerfile }}
           tags: ${{ matrix.tags }}
@@ -159,6 +160,7 @@ jobs:
         uses: ./.github/actions/build-image
         with:
           name: ${{ matrix.name }}
+          url: ${{ matrix.url }}
           context: ${{ matrix.context }}
           dockerfile: ${{ matrix.dockerfile }}
           tags: ${{ matrix.tags }}
@@ -187,6 +189,7 @@ jobs:
         uses: ./.github/actions/build-image
         with:
           name: ${{ matrix.name }}
+          url: ${{ matrix.url }}
           context: ${{ matrix.context }}
           dockerfile: ${{ matrix.dockerfile }}
           tags: ${{ matrix.tags }}

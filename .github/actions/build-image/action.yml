@@ -7,10 +7,14 @@
 name: "Build an image"
 description: >
   Prepares an image from the config with ./generate and builds it. Pushes it
-  to ghcr.io if asked to.
+  to ghcr.io if asked to, with a signed attestation of how it was built. This
+  needs the permissions packages, id-token and attestations: write.
 inputs:
   name:
     description: "Name of the image"
+    required: true
+  url:
+    description: "The image in the registry, without a tag"
     required: true
   context:
     description: "Build context"
@@ -56,6 +60,7 @@ runs:
         password: ${{ inputs.token }}
 
     - name: Build, and push if publishing
+      id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: ${{ inputs.context }}
@@ -66,3 +71,13 @@ runs:
         tags: ${{ inputs.tags }}
         # The other labels are in the Dockerfile, but this one is only known here.
         labels: org.opencontainers.image.revision=${{ github.sha }}
+
+    # Says which workflow and commit built the image. It belongs to the digest,
+    # so it is valid for all tags of the image. It is stored on GitHub and not in
+    # the registry, where the cleanup would delete it.
+    - name: Attest how the image was built
+      if: ${{ inputs.publish == 'true' }}
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ${{ inputs.url }}
+        subject-digest: ${{ steps.build.outputs.digest }}
