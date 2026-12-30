@@ -11,7 +11,7 @@ description: >
   its packages. This needs the permissions packages, id-token and attestations: write.
 inputs:
   config:
-    description: "Directory with the projects"
+    description: "Directory with the config"
     required: true
   name:
     description: "Name of the image"

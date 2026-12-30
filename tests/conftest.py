@@ -51,6 +51,13 @@ BUNDLES: dict[str, Any] = {
     "extra": {"debian": ["make", "jq"]},
 }
 
+# Enough to tell what is rendered, the real ones are in the examples.
+TEMPLATE = """\
+FROM {{ image.base_image }}
+RUN install {{ image.packages | join(" ") }}
+{% include "labels.j2" %}
+"""
+
 type LoadProject = Callable[..., Config]
 
 
@@ -65,8 +72,15 @@ def config_dir(tmp_path: Path) -> Path:
     directory = tmp_path / "config"
     (directory / "projects").mkdir(parents=True)
     (directory / "t.sh").touch()
-    write_yaml(directory / "distros.yaml", {"distros": DISTROS})
-    write_yaml(directory / "bundles.yaml", {"bundles": BUNDLES})
+    (directory / "templates").mkdir()
+    for name in "debian", "fedora":
+        path = directory / f"templates/Dockerfile.{name}.j2"
+        path.write_text(TEMPLATE, encoding="utf-8")
+    (directory / "containerdisks").mkdir()
+    for name in "debian", "tumbleweed":
+        (directory / f"containerdisks/{name}.sh").touch()
+    write_yaml(directory / "distros.yaml", {"version": 1, "distros": DISTROS})
+    write_yaml(directory / "bundles.yaml", {"version": 1, "bundles": BUNDLES})
     return directory
 
 
@@ -76,7 +90,7 @@ def load_project(config_dir: Path) -> LoadProject:
 
     def load(**project: Any) -> Config:
         write_yaml(config_dir / "projects/proj.yaml", {"version": 1} | project)
-        return load_config(config_dir / "projects", config_dir)
+        return load_config(config_dir)
 
     return load
 

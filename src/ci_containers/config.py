@@ -20,14 +20,13 @@ import yaml
 from .errors import Error
 from .schema import Check, dict_of, list_of, record, text
 
-# The checkout of ci-containers, and the part of the config for all projects.
+# The checkout of ci-containers.
 ROOT = Path(__file__).resolve().parents[2]
-SHARED_DIR = ROOT / "config"
 
 # Relative to the current directory, like everything which is created.
 BUILD_DIR = Path("build")
 
-# Version of the format of the project config. Optional keys can be added,
+# Version of the format of the config files. Optional keys can be added,
 # everything else needs a new version.
 FORMAT_VERSION = 1
 
@@ -55,7 +54,8 @@ DISTRO = record(
         ),
     },
 )
-COMMON_FILE = record({}, {"distros": dict_of(DISTRO), "bundles": BUNDLES})
+DISTROS_FILE = record({"distros": dict_of(DISTRO)}, {})
+BUNDLES_FILE = record({"bundles": BUNDLES}, {})
 PROJECT_FILE = record(
     required={},
     optional={
@@ -138,6 +138,8 @@ class Project:
     """The settings of a project."""
 
     name: str
+    # The directory with the config, it has the templates.
+    directory: Path
     # The GitHub repository with the config of the project.
     repository: str
     registry: Registry
@@ -292,25 +294,34 @@ def github_repository(directory: Path = Path()) -> str:
     return match[1]
 
 
-def load_config(projects_dir: Path, shared_dir: Path = SHARED_DIR) -> Config:
-    """Load the config and check it.
+def is_config(directory: Path) -> bool:
+    """Whether the directory has a config."""
+    return (directory / "distros.yaml").is_file() and (directory / "projects").is_dir()
 
-    The projects can be in another repository. The distros and the bundles for all
-    projects are in the shared directory.
+
+def load_config(directory: Path) -> Config:
+    """Load the config from a directory and check it.
+
+    distros.yaml and bundles.yaml are for all projects in the directory. The
+    bundles are optional.
     """
-    common = load_files(sorted(shared_dir.glob("*.yaml")), COMMON_FILE)
-    for key in "distros", "bundles":
-        if key not in common:
-            raise Error(f"{shared_dir}: no file has '{key}'")
-    distros = common["distros"]
-    if not projects_dir.is_dir():
-        raise Error(f"{projects_dir}: no such directory, set it with --config")
-    repository = github_repository(projects_dir)
+    if not is_config(directory):
+        raise Error(
+            f"{directory}: has no distros.yaml and projects/, "
+            "set the directory with --config"
+        )
+    distros_file = directory / "distros.yaml"
+    distros = load_files([distros_file], DISTROS_FILE, FORMAT_VERSION)["distros"]
+    bundles: Bundles = {}
+    bundles_file = directory / "bundles.yaml"
+    if bundles_file.is_file():
+        bundles = load_files([bundles_file], BUNDLES_FILE, FORMAT_VERSION)["bundles"]
+    repository = github_repository(directory)
     projects: dict[str, Project] = {}
     images: list[Image] = []
 
     # A project is either a file or a directory with files.
-    for path in sorted(projects_dir.iterdir()):
+    for path in sorted((directory / "projects").iterdir()):
         if not path.is_dir() and path.suffix != ".yaml":
             raise Error(f"{path}: neither a directory nor a .yaml file")
         name = path.stem
@@ -318,8 +329,8 @@ def load_config(projects_dir: Path, shared_dir: Path = SHARED_DIR) -> Config:
             raise Error(f"{name}: both a file and a directory")
         files = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
         data = load_files(files, PROJECT_FILE, FORMAT_VERSION)
-        projects[name] = _load_project(name, data, files, repository)
-        images += _ImageLoader(projects[name], data, distros, common["bundles"]).load()
+        projects[name] = _load_project(name, data, files, directory, repository)
+        images += _ImageLoader(projects[name], data, distros, bundles).load()
 
     _check_images(images)
     return Config(distros=distros, projects=projects, images=images)
@@ -336,7 +347,11 @@ def format_text(where: str, template: str, **values: str) -> str:
 
 
 def _load_project(
-    name: str, data: dict[str, Any], files: list[Path], repository: str
+    name: str,
+    data: dict[str, Any],
+    files: list[Path],
+    directory: Path,
+    repository: str,
 ) -> Project:
     tools = {
         tool: Tool(
@@ -368,6 +383,7 @@ def _load_project(
         format_text(f"{name}: registry, release_tags", tag, version="1")
     return Project(
         name=name,
+        directory=directory,
         repository=repository,
         registry=registry,
         labels=labels | data.get("labels", {}),

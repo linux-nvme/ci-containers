@@ -7,7 +7,8 @@
 Build, publish and release containers and VM disks for continuous integration
 from simple package lists.
 
-A project lists its packages for each distro:
+A project has a repository with the configuration of its images. It lists the
+packages for each distro:
 
 ```yaml
 version: 1
@@ -24,11 +25,14 @@ bundles:
     fedora: [gcc, git, openssl-devel]
 ```
 
-ci-containers does the rest with GitHub workflows, which the repository of the
-project calls:
+The base images and a Dockerfile template for each distro are in the same
+repository, so it has everything which decides what is in an image. Start with
+those of the [examples](examples): containers for Debian, Fedora, openSUSE
+Tumbleweed and Alpine, cross containers based on Ubuntu, and VM disks for
+KubeVirt.
 
-- containers for Debian, Fedora, openSUSE Tumbleweed and Alpine, cross containers
-  based on Ubuntu, and VM disks for KubeVirt
+ci-containers does the rest with GitHub workflows, which the repository calls:
+
 - pull requests build all images, the main branch publishes them
 - a release gives the tested images a version, without building them again
 - signed attestations of where each image comes from, and what is in a container
@@ -40,12 +44,12 @@ of the Linux NVMe projects. To start with your own, see
 
 ## Try it
 
-The [example](examples/projects/example) has all kinds of images. This needs
-Python 3 with PyYAML and Jinja2, and Docker or Podman:
+The [examples](examples) have all kinds of images. This needs Python 3 with PyYAML
+and Jinja2, and Docker or Podman:
 
 ```
-./generate --config examples/projects list
-./generate --config examples/projects build --name example-alpine
+./generate --config examples list
+./generate --config examples build --name example-alpine
 ```
 
 ## Documentation

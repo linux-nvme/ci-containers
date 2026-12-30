@@ -3,25 +3,19 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Configuration
 
-The script `generate` and the GitHub workflows only follow the configuration,
-they know nothing about the projects.
-
-Each project has its images and package lists in its own repository:
+The configuration is a directory, normally the top of a repository. ci-containers
+has none for real images, only the
+[examples](https://github.com/linux-nvme/ci-containers/tree/main/examples) to start
+with:
 
 ```
+distros.yaml          base images, VM images and cross toolchains
+bundles.yaml          package lists for all projects, optional
+templates/            the Dockerfile of each distro
+containerdisks/       the script of each distro to install into a VM disk
 projects/
-  nvmetcli.yaml       a project in one file
+  nvmetcli.yaml       a project in one file: its images and package lists
   nvme-cli/           the same, split into several files, and a build script
-```
-
-What all projects share is in ci-containers:
-
-```
-config/
-  distros.yaml        base images, VM images and cross toolchains
-  bundles.yaml        package lists for all projects
-  templates/          the Dockerfile of each distro
-  containerdisks/     the script of each distro to install into a VM disk
 ```
 
 `generate` checks the configuration each time it runs. All single values are
@@ -40,8 +34,8 @@ strings, so put quotes around something like `"1.0"` or `"yes"`.
 
 ### version
 
-The version of the format, currently 1. It is needed in each file. New optional
-keys can be added to a version. A change which breaks existing files gets a new
+The version of the format, currently 1. It is needed in each file, also in
+`distros.yaml` and `bundles.yaml`. New optional keys can be added to a version. A change which breaks existing files gets a new
 version.
 
 ### images
@@ -115,10 +109,9 @@ labels:
 
 ## Shared bundles
 
-`bundles.yaml` has the package lists which make sense for any project. This is
-only `kubevirt-runner`, the tools blktests-ci needs to run CI jobs in a VM. All
-others belong to the project. A project can't define a bundle with the name of a
-shared one.
+`bundles.yaml` has the package lists for all projects of the repository, in the key
+`bundles`. Move a bundle there when a second project needs it. A project can't
+define a bundle with the name of a shared one.
 
 ## Distros
 
@@ -139,12 +132,27 @@ explicit change. Tumbleweed is a rolling release and always the latest.
 
 A new distro needs an entry in `distros.yaml`, and depending on the kind:
 
-- `container`: a template, `config/templates/Dockerfile.<distro>.j2`. Start with
-  the one of a distro with the same package manager.
-- `cross`: a template, `config/templates/Dockerfile.<distro>-cross.j2`.
-- `containerdisk`: a script, `config/containerdisks/<distro>.sh`. It runs as root
-  in the VM disk and gets the packages to install as arguments. Not needed for a
-  `vm_image`.
+- `container`: a template, `templates/Dockerfile.<distro>.j2`. Start with the one
+  of a distro with the same package manager.
+- `cross`: a template, `templates/Dockerfile.<distro>-cross.j2`.
+- `containerdisk`: a script, `containerdisks/<distro>.sh`. It runs as root in the VM
+  disk and gets the packages to install as arguments. Not needed for a `vm_image`.
 
-Add it to the project in `examples/` as well, pull requests only build that one. A
-test fails if a distro or an architecture is missing there.
+In ci-containers, add it to the project of the examples as well, pull requests only
+build that one. A test fails if a distro or an architecture is missing there.
+
+## Templates
+
+The templates are written in [Jinja](https://jinja.palletsprojects.com). They get:
+
+| Variable | |
+|---|---|
+| `image.name`, `image.distro`, `image.arch` | What is built |
+| `image.base_image` | The base image from `distros.yaml` |
+| `image.packages` | All packages, for `cross` with those of the toolchain |
+| `image.cross` | The entry of the architecture in `distros.yaml` (only `cross`) |
+| `binaries` | The binaries of the [tools](#tools), they are in `bin/` |
+
+Each template has to end with `{% include "labels.j2" %}`. The labels and the
+Dockerfile of a VM disk are part of ci-containers. A file with the same name in
+`templates/` replaces them.

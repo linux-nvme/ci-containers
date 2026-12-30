@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 # ./generate runs from the checkout, there is no package to install. It would
-# miss config/ and scripts/.
+# miss scripts/.
 [tool.uv]
 package = false
 

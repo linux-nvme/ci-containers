@@ -13,12 +13,11 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound
 
-from .config import ROOT, SHARED_DIR, Config, Image, Kind, Tool
+from .config import ROOT, Config, Image, Kind, Tool
 from .errors import Error
 
-TEMPLATE_DIR = SHARED_DIR / "templates"
-# The scripts which install the packages into a VM disk, one for each distro.
-INSTALL_DIR = SHARED_DIR / "containerdisks"
+# The templates for all configs: the labels, and the Dockerfile of a VM disk.
+TEMPLATE_DIR = Path(__file__).parent / "templates"
 SCRIPT_DIR = ROOT / "scripts"
 BIN_DIR = Path("bin")
 
@@ -49,8 +48,9 @@ def render(image: Image) -> str:
         Kind.CROSS: f"Dockerfile.{image.distro}-cross.j2",
         Kind.CONTAINERDISK: "Dockerfile.containerdisk.j2",
     }[image.kind]
+    directory = image.project.directory / "templates"
     env = Environment(
-        loader=FileSystemLoader(TEMPLATE_DIR),
+        loader=FileSystemLoader([directory, TEMPLATE_DIR]),
         trim_blocks=True,
         lstrip_blocks=True,
         undefined=StrictUndefined,
@@ -60,7 +60,7 @@ def render(image: Image) -> str:
             image=image, labels=image.project.labels, binaries=image.binaries
         )
     except TemplateNotFound as e:
-        path = TEMPLATE_DIR / str(e.name)
+        path = directory / str(e.name)
         raise Error(f"image '{image.name}': {path} is missing") from None
 
 
@@ -88,7 +88,8 @@ def prepare(image: Image, docker: str) -> None:
         )
     else:
         grow = image.grow
-        script = INSTALL_DIR / f"{image.distro}.sh"
+        # It installs the packages into the VM disk.
+        script = image.project.directory / "containerdisks" / f"{image.distro}.sh"
         if not script.is_file():
             raise Error(f"image '{image.name}': {script} is missing")
         run(

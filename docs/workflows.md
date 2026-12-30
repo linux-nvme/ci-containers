@@ -18,12 +18,11 @@ project needs no change of the workflows.
 
 ## Set up a repository
 
-The projects are in the directory `projects/`, for another one set the input
-`config` of the workflows.
+The configuration is at the top of the repository, for another directory set the
+input `config` of the workflows.
 
-The version of ci-containers is after the `@`. It is also the one of the distros
-and templates, so for example a new Fedora version is only used after an update.
-Use the same version in all four files. A commit instead of a tag works as well.
+The version of ci-containers is after the `@`. Use the same one in all four files.
+A commit instead of a tag works as well.
 
 `.github/workflows/build.yml` publishes the images as `next`:
 
@@ -194,9 +193,9 @@ releases stay available.
 
 ## ci-containers itself
 
-ci-containers publishes no images. Its pull requests build the project in
-`examples/`, which has an image for each distro, kind and architecture. So a change
-in `distros.yaml` or in the templates is always tested. `check.yml` lints and tests
+ci-containers publishes no images. Its pull requests build the
+[examples](https://github.com/linux-nvme/ci-containers/tree/main/examples), which
+have an image for each distro, kind and architecture. `check.yml` lints and tests
 `generate` and the shell scripts, `docs.yml` builds this guide.
 
 A release is only a git tag with a release on GitHub. The repositories with

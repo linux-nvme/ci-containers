@@ -15,17 +15,17 @@ import pytest
 from ci_containers import build, cli
 from ci_containers.config import ROOT, Image, Kind, load_config
 
-from .conftest import LoadProject, image, tool, write_yaml
+from .conftest import LoadProject, image, tool
 
-EXAMPLE_DIR = ROOT / "examples/projects"
+EXAMPLE_DIR = ROOT / "examples"
 EXAMPLE = load_config(EXAMPLE_DIR)
 
 
 @pytest.fixture
 def checkout(
-    load_project: LoadProject, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    load_project: LoadProject, monkeypatch: pytest.MonkeyPatch, config_dir: Path
 ) -> Path:
-    """A directory with a small project, main() uses it."""
+    """A repository with a small project, main() uses it."""
     load_project(
         images=[
             image(distros=["debian", "fedora"]),
@@ -39,10 +39,8 @@ def checkout(
         ],
         tools={"t": tool(binaries=["a", "b"])},
     )
-    monkeypatch.setattr(cli, "SHARED_DIR", tmp_path / "config")
-    monkeypatch.setattr(cli, "DEFAULT_CONFIG", tmp_path / "config/projects")
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
+    monkeypatch.chdir(config_dir)
+    return config_dir
 
 
 @pytest.fixture
@@ -95,7 +93,7 @@ def test_example_is_complete() -> None:
 def test_install_scripts_exist() -> None:
     for img in EXAMPLE.images:
         if img.kind == "containerdisk" and not img.vm_image:
-            assert (build.INSTALL_DIR / f"{img.distro}.sh").is_file()
+            assert (EXAMPLE_DIR / f"containerdisks/{img.distro}.sh").is_file()
 
 
 @pytest.mark.usefixtures("checkout")
@@ -178,32 +176,34 @@ def test_prepare_containerdisk(
             str(ROOT / "scripts/build-containerdisk.sh"),
             *grow,
             base_image,
-            str(ROOT / f"config/containerdisks/{distro}.sh"),
+            f"containerdisks/{distro}.sh",
             f"build/disk-{distro}/{distro}-proj.qcow2",
             *packages,
         ]
     ]
 
 
-@pytest.mark.usefixtures("checkout")
 @pytest.mark.parametrize(
-    ("name", "directory", "missing"),
+    ("name", "missing"),
     [
-        ("proj-fedora", "TEMPLATE_DIR", "Dockerfile.fedora.j2"),
-        ("disk-debian", "INSTALL_DIR", "debian.sh"),
+        ("proj-fedora", "templates/Dockerfile.fedora.j2"),
+        ("disk-debian", "containerdisks/debian.sh"),
     ],
 )
 def test_missing_file(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    name: str,
-    directory: str,
-    missing: str,
+    checkout: Path, capsys: pytest.CaptureFixture[str], name: str, missing: str
 ) -> None:
-    monkeypatch.setattr(build, directory, Path("none"))
+    (checkout / missing).unlink()
     assert cli.main(["prepare", "--name", name]) == 1
-    error = f"error: image '{name}': none/{missing} is missing\n"
-    assert capsys.readouterr().err == error
+    assert capsys.readouterr().err == f"error: image '{name}': {missing} is missing\n"
+
+
+def test_own_labels(checkout: Path) -> None:
+    """A config can replace the templates of ci-containers."""
+    (checkout / "templates/labels.j2").write_text("LABEL a=b", encoding="utf-8")
+    assert cli.main(["generate", "--name", "proj-debian"]) == 0
+    text = (checkout / "build/proj-debian/Dockerfile").read_text(encoding="utf-8")
+    assert text.endswith("LABEL a=b")
 
 
 def test_tool_no_image(docker: Path) -> None:
@@ -223,30 +223,24 @@ def test_docker_missing(docker: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert "no-such-cmd" in capsys.readouterr().err
 
 
-def test_other_config(
-    checkout: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_other_directory(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The projects of another repository, the files are created there."""
-    projects = checkout / "other/projects"
-    projects.mkdir(parents=True)
-    write_yaml(projects / "x.yaml", {"version": 1, "images": [image(name="x")]})
-    monkeypatch.chdir(checkout / "other")
-    assert cli.main(["--config", "projects", "list"]) == 0
-    assert capsys.readouterr().out.split()[:2] == ["x", "x"]
-    assert cli.main(["--config=projects", "generate"]) == 0
-    assert (checkout / "other/build/x/Dockerfile").is_file()
+    """The files are created in the current directory, not next to the config."""
+    monkeypatch.chdir(tmp_path)
+    for option in ["--config", str(checkout)], ["--config=config"]:
+        assert cli.main([*option, "generate", "--name", "proj-debian"]) == 0
+        assert (tmp_path / "build/proj-debian/Dockerfile").is_file()
+    assert not (checkout / "build").exists()
 
 
 def test_missing_config(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["--config", "nope", "list"]) == 1
-    assert (
-        capsys.readouterr().err
-        == "error: nope: no such directory, set it with --config\n"
-    )
+    assert capsys.readouterr().err.startswith("error: nope: has no distros.yaml")
 
 
 @pytest.mark.parametrize("args", [["--help"], ["build", "-h"]])
-def test_help_without_projects(
+def test_help_without_config(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

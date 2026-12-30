@@ -17,8 +17,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'scripts/**'
-      # The tests load the example and render its Dockerfiles. Both also have scripts.
-      - 'config/**'
+      # The tests render its Dockerfiles. It also has scripts.
       - 'examples/**'
       - .github/workflows/check.yml
 
