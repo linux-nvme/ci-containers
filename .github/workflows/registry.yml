@@ -14,9 +14,9 @@ on:
   workflow_call:
     inputs:
       config:
-        description: 'Directory with the projects'
+        description: 'Directory with the config'
         type: string
-        default: projects
+        default: '.'
       dry-run:
         description: 'Only list the versions, do not delete them'
         type: boolean

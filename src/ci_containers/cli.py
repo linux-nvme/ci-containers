@@ -6,9 +6,10 @@
 """
 ci-containers build tool.
 
-Renders the Dockerfiles from the config of the projects and builds the images.
-The files are created in the current directory, in build/ and bin/. This script
-knows the kinds of images, but nothing about the projects:
+Renders the Dockerfiles from the config and builds the images. The config is a
+directory with distros.yaml, templates/ and projects/. The files are created in
+the current directory, in build/ and bin/. This script knows the kinds of images,
+but nothing about the distros and the projects:
 
   container      a container with the packages of its bundles
   cross          the same with a cross toolchain, one for each arch
@@ -26,10 +27,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import build, release, workflows
-from .config import SHARED_DIR, Config, Image, Kind, load_config
+from .config import Config, Image, Kind, is_config, load_config
 from .errors import Error
-
-DEFAULT_CONFIG = Path("projects")
 
 type Command = Callable[[Config, argparse.Namespace], None]
 
@@ -109,9 +108,9 @@ def _config_option() -> argparse.ArgumentParser:
     parser.add_argument(
         "--config",
         type=Path,
-        default=DEFAULT_CONFIG,
+        default=Path(),
         metavar="DIR",
-        help="Directory with the projects (default: %(default)s)",
+        help="Directory with the config (default: the current one)",
     )
     return parser
 
@@ -212,11 +211,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         # The options depend on the config, so it is needed before all others.
         options, others = _config_option().parse_known_args(argv)
-        if {"-h", "--help"} & set(others) and not options.config.is_dir():
-            # The help is also there without projects.
+        if {"-h", "--help"} & set(others) and not is_config(options.config):
+            # The help is also there without a config.
             config = Config(distros={}, projects={}, images=[])
         else:
-            config = load_config(options.config, SHARED_DIR)
+            config = load_config(options.config)
         args = build_parser(config).parse_args(argv)
         args.func(config, args)
     except subprocess.CalledProcessError as e:

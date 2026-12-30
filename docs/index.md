@@ -7,8 +7,8 @@ ci-containers builds container images and VM disks for continuous integration
 and publishes them. A CI job which uses them has its compiler, libraries and
 tools ready and doesn't install packages on every run.
 
-A project has its package lists in a repository of its own, which calls the
-workflows of ci-containers. [Adding a project](adding-a-project.md) shows how to
+A project has the configuration of its images in a repository of its own, which
+calls the workflows of ci-containers. [Adding a project](adding-a-project.md) shows how to
 set it up. The examples in this guide are the images of the Linux NVMe projects,
 from [linux-nvme/containers](https://github.com/linux-nvme/containers).
 

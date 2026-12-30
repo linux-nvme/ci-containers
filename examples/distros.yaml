@@ -5,6 +5,8 @@
 #
 # Author: Daniel Wagner <wagi@monom.org>
 
+version: 1
+
 # What an image of each kind is based on:
 #   container      base image of the containers, also of the cross containers
 #   containerdisk  KubeVirt containerDisk, the packages get installed into it

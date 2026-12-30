@@ -9,9 +9,8 @@ It needs Python 3.12 or newer with PyYAML and Jinja2:
 - Debian, Ubuntu: `apt install python3-yaml python3-jinja2`
 - Fedora: `dnf install python3-pyyaml python3-jinja2`
 
-It reads the projects from the directory `projects/` in the current directory, and
-creates `build/` and `bin/` there. So start it in the repository with the
-projects. The distros and the shared bundles are always those of ci-containers:
+It reads the configuration from the current directory, and creates `build/` and
+`bin/` there. So start it in the repository with the configuration:
 
 ```
 cd containers
@@ -19,7 +18,7 @@ cd containers
 ```
 
 For another directory, use the option `--config` before the command, e.g.
-`./generate --config examples/projects list` in ci-containers itself.
+`./generate --config examples list` in ci-containers itself.
 
 The examples below use the images of
 [linux-nvme/containers](https://github.com/linux-nvme/containers), and leave out

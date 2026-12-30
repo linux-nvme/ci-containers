@@ -7,9 +7,9 @@
 #
 # Build the customized containerDisk qcow2: extract the base cloud image out of
 # its KubeVirt containerDisk and install the packages. `./generate prepare`
-# calls this with the values from config/, and the Dockerfile next to the
+# calls this with the values from the config, and the Dockerfile next to the
 # output then packages it as a scratch containerDisk. What differs between the
-# distros is in the install script, see config/containerdisks.
+# distros is in the install script, see containerdisks/ in the config.
 #
 # The tools are injected by mounting the guest filesystem with libguestfs
 # (guestmount, which needs no network) and running the guest's own package

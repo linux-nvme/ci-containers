@@ -3,15 +3,28 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Adding a project
 
-The images of a project are in a repository of its own: a file with the package
-lists, and four short workflows which call those of ci-containers. Several
-projects can share one, like
+The images of a project are in a repository of its own: the distros, a file with
+the package lists, and four short workflows which call those of ci-containers.
+Several projects can share one, like
 [linux-nvme/containers](https://github.com/linux-nvme/containers).
 
-## 1. Write the configuration
+## 1. Copy the distros
 
-For a project `myproject`, create `projects/myproject.yaml` in the new
-repository:
+Start with those of the
+[examples](https://github.com/linux-nvme/ci-containers/tree/main/examples). With
+ci-containers checked out next to the new repository:
+
+```
+cp -r ../ci-containers/examples/{distros.yaml,bundles.yaml,templates,containerdisks} .
+```
+
+Remove the distros you don't need from `distros.yaml` and `templates/`. For
+containers only, `bundles.yaml` and `containerdisks/` aren't needed. The files are
+yours from then on, change them as you like.
+
+## 2. Write the package lists
+
+For a project `myproject`, create `projects/myproject.yaml`:
 
 ```yaml
 version: 1
@@ -38,7 +51,7 @@ bundles:
 two images, `myproject-debian` and `myproject-fedora`. Each gets the packages of
 the bundle `myproject`. A bundle needs a package list for each distro it is used
 with. An image can have several bundles, also
-[those shared by all projects](configuration.md#shared-bundles).
+[those of `bundles.yaml`](configuration.md#shared-bundles).
 
 Name the images `<project>-<distro>`, with the type at the end if there is one:
 
@@ -50,9 +63,7 @@ Name the images `<project>-<distro>`, with the type at the end if there is one:
 
 A name can only be used once in a repository.
 
-## 2. Check it
-
-With ci-containers checked out next to the repository:
+## 3. Check it
 
 ```
 ../ci-containers/generate list
@@ -70,10 +81,11 @@ To build one of the images, with Docker or Podman:
 
 [Building locally](building.md) has the details.
 
-The [example project](https://github.com/linux-nvme/ci-containers/tree/main/examples/projects/example)
+The project of the
+[examples](https://github.com/linux-nvme/ci-containers/tree/main/examples/projects/example)
 has all kinds of images, and a tool which is built from source.
 
-## 3. Add the workflows
+## 4. Add the workflows
 
 Copy the four files from [Set up a repository](workflows.md#set-up-a-repository).
 With the first push to `main` the images are published with the tag `next`, at
@@ -83,7 +95,7 @@ aren't.
 From then on a pull request builds all images without publishing them. A package
 which doesn't exist in one of the distros fails there.
 
-## 4. Make a release
+## 5. Make a release
 
 The tag `latest` exists after the first [release](workflows.md#release). Before it,
 protect the git tags `v*` with a ruleset in the settings of the repository:
@@ -136,7 +148,7 @@ images:
     distros: [fedora]
 ```
 
-The shared bundle `kubevirt-runner` has the packages
+The bundle `kubevirt-runner` of the examples has the packages
 [blktests-ci](https://github.com/linux-blktests/blktests-ci) needs to run CI jobs
 in the VM.
 

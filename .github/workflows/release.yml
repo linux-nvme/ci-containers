@@ -14,9 +14,9 @@ on:
   workflow_call:
     inputs:
       config:
-        description: 'Directory with the projects'
+        description: 'Directory with the config'
         type: string
-        default: projects
+        default: '.'
       version:
         description: 'Version, e.g. v2.0'
         type: string
