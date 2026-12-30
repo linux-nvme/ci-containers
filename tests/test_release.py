@@ -19,6 +19,7 @@ from ci_containers.errors import Error
 from .conftest import LoadProject, image, tool
 
 REVISION = "c0ffee"
+TOOL = "tool/repo"
 
 
 @pytest.fixture
@@ -89,7 +90,7 @@ def registry(tmp_path: Path) -> Registry:
 
 def test_release(config: Config, registry: Registry) -> None:
     """The images are tagged by digest, the staging image isn't released."""
-    candidates = release.find_candidates(config, REVISION, registry.docker)
+    candidates = release.find_candidates(config, REVISION, TOOL, registry.docker)
     release.publish(candidates, "v1.2", registry.docker, dry_run=False)
     assert registry.calls() == [
         "buildx imagetools create --prefer-index=false "
@@ -97,11 +98,13 @@ def test_release(config: Config, registry: Registry) -> None:
         f"ghcr.io/owner/repo/{name}@sha256:{name}"
         for name in ("a", "b")
     ]
-    assert "| `ghcr.io/owner/repo/a` | `sha256:a` |" in release.notes(candidates)
+    notes = release.notes(candidates, "tool/repo@0123456789abcdef")
+    assert "| `ghcr.io/owner/repo/a` | `sha256:a` |" in notes
+    assert "at [0123456789ab](https://github.com/tool/repo/commit/0123456789ab" in notes
 
 
 def test_dry_run(config: Config, registry: Registry) -> None:
-    candidates = release.find_candidates(config, REVISION, registry.docker)
+    candidates = release.find_candidates(config, REVISION, TOOL, registry.docker)
     release.publish(candidates, "v1.2", registry.docker, dry_run=True)
     assert len(registry.calls()) == 2
     assert all("--dry-run" in call for call in registry.calls())
@@ -113,18 +116,18 @@ def test_all_problems_are_reported(config: Config, registry: Registry) -> None:
         "ghcr.io/owner/repo/b:next", "sha256:b", {release.REVISION_LABEL: "badcafe"}
     )
     with pytest.raises(Error) as error:
-        release.find_candidates(config, REVISION, registry.docker)
+        release.find_candidates(config, REVISION, TOOL, registry.docker)
     assert "a:next: built from an unknown commit" in str(error.value)
     assert "b:next: built from badcafe, not from c0ffee" in str(error.value)
 
 
 def test_attestation(config: Config, registry: Registry, gh: Path) -> None:
-    release.find_candidates(config, REVISION, registry.docker)
+    release.find_candidates(config, REVISION, TOOL, registry.docker)
     calls = gh.read_text(encoding="utf-8").splitlines()
     assert calls == [
         f"attestation verify oci://ghcr.io/owner/repo/{name}@sha256:{name} "
         f"--predicate-type={predicate} --repo=Owner/repo "
-        "--signer-workflow=Owner/repo/.github/workflows/images.yml "
+        "--signer-workflow=tool/repo/.github/workflows/images.yml "
         "--source-ref=refs/heads/main --source-digest=c0ffee"
         for name in ("a", "b")
         for predicate in (release.PROVENANCE, release.SBOM)
@@ -135,7 +138,7 @@ def test_vm_disk_has_no_sbom(
     load_project: LoadProject, registry: Registry, gh: Path
 ) -> None:
     config = load_project(images=[image(name="a", kind="containerdisk")])
-    release.find_candidates(config, REVISION, registry.docker)
+    release.find_candidates(config, REVISION, TOOL, registry.docker)
     assert release.SBOM not in gh.read_text(encoding="utf-8")
 
 
@@ -144,13 +147,13 @@ def test_invalid_attestation(
 ) -> None:
     monkeypatch.setenv("BAD", "sha256:b")
     with pytest.raises(Error, match=r"b:next: no valid attestation .* for sha256:b"):
-        release.find_candidates(config, REVISION, registry.docker)
+        release.find_candidates(config, REVISION, TOOL, registry.docker)
 
 
 def test_missing_image(load_project: LoadProject, registry: Registry) -> None:
     config = load_project(images=[image(name="c")])
     with pytest.raises(Error, match="c:next: not found"):
-        release.find_candidates(config, REVISION, registry.docker)
+        release.find_candidates(config, REVISION, TOOL, registry.docker)
 
 
 @pytest.mark.parametrize("version", ["1.41", "v1", "v1.41-rc1", "latest", "v1.41 "])

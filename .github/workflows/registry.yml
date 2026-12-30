@@ -8,6 +8,16 @@
 name: "♻ Cleanup GHCR"
 
 on:
+  workflow_call:
+    inputs:
+      config:
+        description: 'Directory with the projects'
+        type: string
+        default: projects
+      dry-run:
+        description: 'Only list the versions, do not delete them'
+        type: boolean
+        default: false
   schedule:
     - cron: "0 0 * * 0"  # At 00:00 on Sunday.
   workflow_dispatch:
@@ -30,15 +40,27 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
 
+      # The version of ci-containers this workflow is from.
+      - name: Check out ci-containers
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-containers
+          persist-credentials: false
+
       - name: Install generate dependencies
-        uses: ./.github/actions/apt-install
+        uses: ./.ci-containers/.github/actions/apt-install
         with:
           packages: python3-yaml python3-jinja2
 
       - name: Read what to clean up from the config
         id: config
+        env:
+          # Without a caller it is for the projects in this repository.
+          CONFIG: ${{ inputs.config || 'config/projects' }}
         run: |
-          matrix="$(./generate cleanup)"
+          matrix="$(.ci-containers/generate --config "${CONFIG}" cleanup)"
           echo "matrix=${matrix}" | tee -a "$GITHUB_OUTPUT"
 
   clean-ghcr:

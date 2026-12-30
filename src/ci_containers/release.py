@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .build import run, run_output
-from .config import Config, Image, github_repository
+from .config import Config, Image
 from .errors import Error
 
 REVISION_LABEL = "org.opencontainers.image.revision"
@@ -39,15 +39,20 @@ class Candidate:
         return f"{self.image.url}@{self.digest}"
 
 
-def find_candidates(config: Config, revision: str, docker: str) -> list[Candidate]:
-    """Look up all images, each has to be built from the revision."""
+def find_candidates(
+    config: Config, revision: str, signer: str, docker: str
+) -> list[Candidate]:
+    """Look up all images, each has to be built from the revision.
+
+    The signer is the repository with the workflow which builds the images.
+    """
     candidates = []
     problems = []
     for image in config.images:
         if image.staging:
             continue
         try:
-            candidates.append(_find_candidate(image, revision, docker))
+            candidates.append(_find_candidate(image, revision, signer, docker))
         except Error as e:
             problems.append(str(e))
     if problems:
@@ -55,7 +60,7 @@ def find_candidates(config: Config, revision: str, docker: str) -> list[Candidat
     return candidates
 
 
-def _find_candidate(image: Image, revision: str, docker: str) -> Candidate:
+def _find_candidate(image: Image, revision: str, signer: str, docker: str) -> Candidate:
     tags = image.project.registry.tags
     if not tags:
         raise Error(f"{image.url}: the registry of the project has no 'tags'")
@@ -70,7 +75,7 @@ def _find_candidate(image: Image, revision: str, docker: str) -> Candidate:
     candidate = Candidate(image=image, digest=info["manifest"]["digest"])
     for predicate in [PROVENANCE, SBOM] if image.has_sbom else [PROVENANCE]:
         try:
-            _verify_attestation(candidate, revision, predicate)
+            _verify_attestation(candidate, revision, signer, predicate)
         except subprocess.CalledProcessError:
             raise Error(
                 f"{name}: no valid attestation {predicate} for {candidate.digest}"
@@ -78,14 +83,15 @@ def _find_candidate(image: Image, revision: str, docker: str) -> Candidate:
     return candidate
 
 
-def _verify_attestation(candidate: Candidate, revision: str, predicate: str) -> None:
+def _verify_attestation(
+    candidate: Candidate, revision: str, signer: str, predicate: str
+) -> None:
     """Check the signature. Unlike the label, it can't be made up by others."""
-    repository = github_repository()
     run(
         *("gh", "attestation", "verify", f"oci://{candidate.source}"),
         f"--predicate-type={predicate}",
-        f"--repo={repository}",
-        f"--signer-workflow={repository}/{WORKFLOW}",
+        f"--repo={candidate.image.project.repository}",
+        f"--signer-workflow={signer}/{WORKFLOW}",
         f"--source-ref={BRANCH}",
         f"--source-digest={revision}",
     )
@@ -127,9 +133,14 @@ def publish(
         )
 
 
-def notes(candidates: list[Candidate]) -> str:
-    """The images of the release in Markdown."""
-    lines = ["## Images", "", "| Image | Digest |", "|---|---|"]
+def notes(candidates: list[Candidate], tool: str) -> str:
+    """The images of the release in Markdown, and the tool they were built with."""
+    repository, _, commit = tool.partition("@")
+    url = f"https://github.com/{repository}"
+    built_with = f"Built with [{repository}]({url})"
+    if commit:
+        built_with += f" at [{commit[:12]}]({url}/commit/{commit})"
+    lines = [f"{built_with}.", "", "## Images", "", "| Image | Digest |", "|---|---|"]
     lines += [f"| `{c.image.url}` | `{c.digest}` |" for c in candidates]
     return "\n".join(lines) + "\n"
 

@@ -93,10 +93,11 @@ def cmd_matrix(config: Config, args: argparse.Namespace) -> None:
 
 def cmd_release(config: Config, args: argparse.Namespace) -> None:
     release.check_version(args.version)
-    candidates = release.find_candidates(config, args.revision, args.docker)
+    signer = args.tool.partition("@")[0]
+    candidates = release.find_candidates(config, args.revision, signer, args.docker)
     release.publish(candidates, args.version, args.docker, dry_run=args.dry_run)
     if args.notes:
-        args.notes.write_text(release.notes(candidates), encoding="utf-8")
+        args.notes.write_text(release.notes(candidates, args.tool), encoding="utf-8")
 
 
 def cmd_cleanup(config: Config, args: argparse.Namespace) -> None:
@@ -193,6 +194,12 @@ def build_parser(config: Config) -> argparse.ArgumentParser:
         [docker],
     )
     p.add_argument("--revision", required=True, help="Commit which is released")
+    p.add_argument(
+        "--tool",
+        default="linux-nvme/ci-containers",
+        metavar="REPOSITORY[@COMMIT]",
+        help="Repository with the workflow which built the images (default: %(default)s)",
+    )
     p.add_argument("--dry-run", action="store_true", help="Only check the images")
     p.add_argument("--notes", type=Path, help="Write the list of the images to a file")
     p.add_argument("version", help="Such as v2.0")
