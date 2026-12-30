@@ -80,7 +80,7 @@ def test_staging_image_is_shared(load_project: LoadProject) -> None:
 
 def test_project_defaults(load_project: LoadProject) -> None:
     project = load_project().projects["proj"]
-    assert project.registry.url == "ghcr.io/owner"
+    assert project.registry.url == "ghcr.io/owner/repo"
     assert project.registry.tags == ["next"]
     assert project.registry.release_tags == ["{version}", "latest"]
     assert project.labels["org.opencontainers.image.vendor"] == "Owner"
