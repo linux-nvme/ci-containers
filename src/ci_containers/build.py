@@ -13,12 +13,13 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound
 
-from .config import CONFIG_DIR, Config, Image, Kind, Tool
+from .config import ROOT, SHARED_DIR, Config, Image, Kind, Tool
 from .errors import Error
 
-TEMPLATE_DIR = CONFIG_DIR / "templates"
+TEMPLATE_DIR = SHARED_DIR / "templates"
 # The scripts which install the packages into a VM disk, one for each distro.
-INSTALL_DIR = CONFIG_DIR / "containerdisks"
+INSTALL_DIR = SHARED_DIR / "containerdisks"
+SCRIPT_DIR = ROOT / "scripts"
 BIN_DIR = Path("bin")
 
 
@@ -80,7 +81,7 @@ def prepare(image: Image, docker: str) -> None:
     disk = image.build_dir / image.disk
     if image.vm_image:
         run(
-            "scripts/fetch-vm-image.sh",
+            SCRIPT_DIR / "fetch-vm-image.sh",
             image.vm_image_url,
             image.vm_image["sha512"],
             disk,
@@ -91,7 +92,7 @@ def prepare(image: Image, docker: str) -> None:
         if not script.is_file():
             raise Error(f"image '{image.name}': {script} is missing")
         run(
-            "scripts/build-containerdisk.sh",
+            SCRIPT_DIR / "build-containerdisk.sh",
             *(["--grow", grow["partition"], grow["size"]] if grow else []),
             image.base_image,
             script,

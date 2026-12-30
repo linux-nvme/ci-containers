@@ -37,6 +37,20 @@ workflows.
 Without `--kind`, `--arch` or `--name`, `build` only builds the containers. The
 cross containers and VM disks have to be asked for.
 
+## Projects in another directory
+
+The projects don't have to be in `config/projects/`. With `--config`, before the
+command, `generate` reads them from another directory, for example one in the
+repository of the project:
+
+```
+cd myproject
+../ci-containers/generate --config ci/containers list
+```
+
+`build/` and `bin/` are created in the current directory. The distros and the
+shared bundles are always those of ci-containers.
+
 ## Docker or Podman
 
 The default is `sudo docker`. Use `--docker` or the variable `DOCKER` for

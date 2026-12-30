@@ -64,6 +64,7 @@ def config_dir(tmp_path: Path) -> Path:
     """A config without projects."""
     directory = tmp_path / "config"
     (directory / "projects").mkdir(parents=True)
+    (directory / "t.sh").touch()
     write_yaml(directory / "distros.yaml", {"distros": DISTROS})
     write_yaml(directory / "bundles.yaml", {"bundles": BUNDLES})
     return directory
@@ -75,7 +76,7 @@ def load_project(config_dir: Path) -> LoadProject:
 
     def load(**project: Any) -> Config:
         write_yaml(config_dir / "projects/proj.yaml", {"version": 1} | project)
-        return load_config(config_dir)
+        return load_config(config_dir / "projects", config_dir)
 
     return load
 
@@ -92,5 +93,5 @@ def image(**keys: Any) -> dict[str, Any]:
 
 def tool(**keys: Any) -> dict[str, Any]:
     """A tool for the config."""
-    defaults = {"bundles": ["base"], "script": "scripts/t.sh", "binaries": ["t"]}
+    defaults = {"bundles": ["base"], "script": "../t.sh", "binaries": ["t"]}
     return deepcopy(defaults) | keys

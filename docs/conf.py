@@ -47,7 +47,7 @@ html_show_sourcelink = False
 
 # images.md gets the list of images from the config.
 def image_list():
-    config = load_config(top / "config")
+    config = load_config(top / "config/projects")
     out = []
     for name in config.projects:
         images = [i for i in config.images if i.project.name == name and not i.staging]

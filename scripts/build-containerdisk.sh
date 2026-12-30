@@ -45,8 +45,6 @@ for _v in LIBGUESTFS_BACKEND LIBGUESTFS_HV LIBGUESTFS_DEBUG LIBGUESTFS_TRACE; do
 done
 sudo_guestfs() { sudo env "${libguestfs_env[@]}" "$@"; }
 
-repo_root="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$repo_root"
 install_script="$(cat "$install_name")"
 
 builddir="$(dirname "$qcow")"

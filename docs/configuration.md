@@ -68,14 +68,14 @@ bundles and isn't published:
 tools:
   muon:
     bundles: [muon]
-    script: config/projects/nvme-cli/build-muon.sh
+    script: build-muon.sh
     binaries: [samu, muon]
 ```
 
 `script` runs in the staging image and has to leave the `binaries` in the
-directory `bin/`. Its path is relative to the top of the repository. An image with `tools: [muon]` gets them in `/usr/bin`. All
-three keys are needed, and the bundles need a list for each distro the tool is
-used with.
+directory `bin/`. Its path is relative to the config file. An image with
+`tools: [muon]` gets them in `/usr/bin`. All three keys are needed, and the
+bundles need a list for each distro the tool is used with.
 
 ### registry
 
