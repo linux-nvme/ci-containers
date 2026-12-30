@@ -8,3 +8,9 @@
 # The guide
 /docs/_build/
 /.venv/
+
+# Python
+__pycache__/
+/.mypy_cache/
+/.pytest_cache/
+/.ruff_cache/

@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+"""Render the Dockerfiles and build the images and tools."""
+
+import os
+import shlex
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
+from .config import Config, Image, Kind, Tool
+
+TEMPLATE_DIR = Path("templates")
+BIN_DIR = Path("bin")
+
+
+def run(*cmd: str | Path, env: Mapping[str, str] | None = None) -> None:
+    """Print a command and run it."""
+    args = _print_command(cmd)
+    subprocess.run(args, check=True, env=env)
+
+
+def run_output(*cmd: str | Path) -> str:
+    """Print a command, run it and return its output."""
+    args = _print_command(cmd)
+    result = subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE)
+    return result.stdout.strip()
+
+
+def _print_command(cmd: tuple[str | Path, ...]) -> list[str]:
+    args = [str(arg) for arg in cmd]
+    print(f"+ {shlex.join(args)}", flush=True)
+    return args
+
+
+def render(image: Image) -> str:
+    """The Dockerfile of the image."""
+    template = {
+        Kind.CONTAINER: f"Dockerfile.{image.distro}.j2",
+        Kind.CROSS: f"Dockerfile.{image.distro}-cross.j2",
+        Kind.CONTAINERDISK: "Dockerfile.containerdisk.j2",
+    }[image.kind]
+    env = Environment(
+        loader=FileSystemLoader(TEMPLATE_DIR),
+        trim_blocks=True,
+        lstrip_blocks=True,
+        undefined=StrictUndefined,
+    )
+    return env.get_template(template).render(
+        image=image, labels=image.project.labels, binaries=image.binaries
+    )
+
+
+def write_dockerfile(image: Image) -> None:
+    """Render the Dockerfile into the build directory of the image."""
+    text = render(image)
+    image.build_dir.mkdir(parents=True, exist_ok=True)
+    image.dockerfile.write_text(text, encoding="utf-8")
+    print(f"Generated {image.dockerfile}", flush=True)
+
+
+def prepare(image: Image, docker: str) -> None:
+    """Create everything the build of the image needs."""
+    write_dockerfile(image)
+    if image.kind is not Kind.CONTAINERDISK:
+        return
+
+    disk = image.build_dir / image.disk
+    if image.vm_image:
+        run(
+            "scripts/fetch-vm-image.sh",
+            image.vm_image_url,
+            image.vm_image["sha512"],
+            disk,
+        )
+    else:
+        run(
+            "scripts/build-containerdisk.sh",
+            image.distro,
+            image.base_image,
+            ",".join(image.packages),
+            disk,
+            env=os.environ | {"DOCKER": docker},
+        )
+
+
+def build_image(
+    config: Config, image: Image, docker: str, *, build_tools: bool = True
+) -> None:
+    """Build the image, and by default the tools it needs."""
+    if build_tools:
+        for tool, staging in config.staging_images(image):
+            build_image(config, staging, docker)
+            build_tool(tool, staging, docker)
+    prepare(image, docker)
+    run(
+        *docker.split(),
+        "build",
+        "-f",
+        image.dockerfile,
+        "-t",
+        image.local_tag,
+        image.context,
+    )
+
+
+def build_tool(tool: Tool, staging: Image, docker: str) -> None:
+    """Build the tool in its staging image and copy it to bin/."""
+    command = docker.split()
+    script = f"/build/{tool.script.name}"
+    container = run_output(
+        *command, "create", "-w", "/build", staging.local_tag, script
+    )
+    try:
+        run(*command, "cp", tool.script, f"{container}:{script}")
+        run(*command, "start", "-a", container)
+        BIN_DIR.mkdir(exist_ok=True)
+        for binary in tool.binaries:
+            run(*command, "cp", f"{container}:/build/bin/{binary}", BIN_DIR / binary)
+    finally:
+        subprocess.run(
+            [*command, "rm", "-f", container], stdout=subprocess.DEVNULL, check=False
+        )

@@ -15,6 +15,7 @@ on:
     paths:
       - 'config/**'
       - generate
+      - 'src/**'
       - 'templates/**'
       - 'scripts/**'
       - '.github/actions/**'
