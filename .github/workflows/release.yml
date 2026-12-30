@@ -7,8 +7,8 @@
 
 name: "Release"
 
-# Release the images which are published as :next, without building them again.
-# See docs/workflows.md.
+# Release the images which are published as :next, without building them again. The
+# repositories with projects call this, see docs/workflows.md.
 
 on:
   workflow_call:
@@ -20,15 +20,6 @@ on:
       version:
         description: 'Version, e.g. v2.0'
         type: string
-        required: true
-      dry-run:
-        description: 'Only check the images, do not release them'
-        type: boolean
-        default: true
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version, e.g. v2.0'
         required: true
       dry-run:
         description: 'Only check the images, do not release them'
@@ -54,8 +45,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       GH_TOKEN: ${{ github.token }}
-      # Started by hand it is for the projects in this repository.
-      CONFIG: ${{ inputs.config || 'config/projects' }}
+      CONFIG: ${{ inputs.config }}
     steps:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6

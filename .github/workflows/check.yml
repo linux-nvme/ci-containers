@@ -17,9 +17,9 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'scripts/**'
-      - 'docs/conf.py'
-      # The tests load the config and render all Dockerfiles. It also has scripts.
+      # The tests load the example and render its Dockerfiles. Both also have scripts.
       - 'config/**'
+      - 'examples/**'
       - .github/workflows/check.yml
 
 permissions:

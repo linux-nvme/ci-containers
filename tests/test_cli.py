@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Daniel Wagner
 #
 # Author: Daniel Wagner <wagi@monom.org>
-"""The commands, with a small project, and the config of this repository."""
+"""The commands, with a small project, and the example."""
 
 import json
 import subprocess
@@ -17,8 +17,8 @@ from ci_containers.config import ROOT, Image, Kind, load_config
 
 from .conftest import LoadProject, image, tool, write_yaml
 
-CONFIG = load_config(cli.DEFAULT_CONFIG)
-EXAMPLE = load_config(ROOT / "examples/projects")
+EXAMPLE_DIR = ROOT / "examples/projects"
+EXAMPLE = load_config(EXAMPLE_DIR)
 
 
 @pytest.fixture
@@ -66,9 +66,7 @@ def calls(log: Path) -> list[str]:
     return [line.split()[0] for line in lines]
 
 
-@pytest.mark.parametrize(
-    "img", CONFIG.images + EXAMPLE.images, ids=lambda img: img.name
-)
+@pytest.mark.parametrize("img", EXAMPLE.images, ids=lambda img: img.name)
 def test_render(img: Image) -> None:
     text = build.render(img)
     assert f'org.opencontainers.image.title="{img.name}"' in text
@@ -95,7 +93,7 @@ def test_example_is_complete() -> None:
 
 
 def test_install_scripts_exist() -> None:
-    for img in CONFIG.images + EXAMPLE.images:
+    for img in EXAMPLE.images:
         if img.kind == "containerdisk" and not img.vm_image:
             assert (build.INSTALL_DIR / f"{img.distro}.sh").is_file()
 
@@ -247,7 +245,7 @@ def test_missing_config(capsys: pytest.CaptureFixture[str]) -> None:
 def test_launcher(tmp_path: Path) -> None:
     """./generate works from any directory."""
     result = subprocess.run(
-        [sys.executable, ROOT / "generate", "list"],
+        [sys.executable, ROOT / "generate", "--config", EXAMPLE_DIR, "list"],
         cwd=tmp_path,
         text=True,
         capture_output=True,

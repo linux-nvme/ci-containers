@@ -4,21 +4,22 @@
 # Using the images
 
 The images are public, no login is needed to pull them. All of them are for
-amd64. [Images](images.md) lists them with their packages.
+amd64. The examples are the images of
+[linux-nvme/containers](https://github.com/linux-nvme/containers).
 
 ## Tags
 
 | Tag | Updated | Use it |
 |---|---|---|
-| `latest` | with each release of ci-containers | for the CI of a project |
+| `latest` | with each release of the images | for the CI of a project |
 | `next` | with each change on the `main` branch | to test a change before its release |
 | `v2.0`, ... | never | to always get the same image, or see which release one is from |
 
 A change, for example a new package, is first only in `next`. It gets into
 `latest` with the next [release](workflows.md#release).
 
-The images of a release are kept. Those from `v1.39` and before were deleted. A
-version of `next` which didn't get into a release is deleted after a week.
+The images of a release are kept. A version of `next` which didn't get into a
+release is deleted after a week.
 
 ## In a GitHub workflow
 
@@ -32,7 +33,7 @@ jobs:
       matrix:
         distro: [debian, fedora, tumbleweed]
     container:
-      image: ghcr.io/linux-nvme/${{ matrix.distro }}:latest
+      image: ghcr.io/linux-nvme/containers/nvme-cli-${{ matrix.distro }}:latest
     steps:
       - uses: actions/checkout@v6
       - name: Mark the repository as safe for git
@@ -46,40 +47,41 @@ The job runs as root, but the checkout belongs to another user. Without
 ## Verify where an image comes from
 
 Each image has a signed attestation, which says from which commit and by which
-workflow of this repository it was built. Check it with the [GitHub
+workflow it was built. Check it with the [GitHub
 CLI](https://cli.github.com):
 
 ```
-gh attestation verify oci://ghcr.io/linux-nvme/debian:latest \
-    --repo linux-nvme/ci-containers \
+gh attestation verify oci://ghcr.io/linux-nvme/containers/nvme-cli-debian:latest \
+    --repo linux-nvme/containers \
     --signer-workflow linux-nvme/ci-containers/.github/workflows/images.yml \
     --source-ref refs/heads/main
 ```
 
-Images from before the attestations were added have none.
+`--repo` is the repository with the package lists. The signer is ci-containers,
+which has the workflow.
 
 The containers also have a signed list of their packages with the exact versions
 (SBOM, in the SPDX format). This prints it:
 
 ```
-gh attestation verify oci://ghcr.io/linux-nvme/debian:latest \
-    --repo linux-nvme/ci-containers \
+gh attestation verify oci://ghcr.io/linux-nvme/containers/nvme-cli-debian:latest \
+    --repo linux-nvme/containers \
     --predicate-type https://spdx.dev/Document/v2.3 \
     --format json --jq '.[0].verificationResult.statement.predicate.packages[]
         | "\(.name) \(.versionInfo)"'
 ```
 
-Programs built from source, muon and samurai, aren't in the list. Their commits
+Programs built from source, such as muon, aren't in the list. Their commits
 are in the build script, in the commit of the image. The VM disks have no list.
 
 A tag can point to another image a moment later. To build something which is
 released, look up the digest once, verify it and use the same one for the build,
-`ghcr.io/linux-nvme/debian@sha256:...`. Then the digest also tells later which
+`ghcr.io/linux-nvme/containers/nvme-cli-debian@sha256:...`. Then the digest also tells later which
 image was used, and with it the packages.
 
 ## Cross containers
 
-The `ubuntu-cross-<arch>` images have a cross toolchain, and the libraries of
+The `*-ubuntu-cross-<arch>` images have a cross toolchain, and the libraries of
 the target architecture. They run on amd64. Except for i386, which runs
 natively, they also have `qemu-user-static` to run the binaries. Start them
 with `docker run`, so that the emulation can be set up on the host before:
@@ -91,7 +93,7 @@ with `docker run`, so that the emulation can be set up on the host before:
       - run: |
           docker run --rm --platform linux/amd64 \
             -v "${{ github.workspace }}:/build" -w /build \
-            ghcr.io/linux-nvme/ubuntu-cross-s390x:latest \
+            ghcr.io/linux-nvme/containers/nvme-cli-ubuntu-cross-s390x:latest \
             scripts/build.sh
 ```
 
@@ -100,7 +102,8 @@ with `docker run`, so that the emulation can be set up on the host before:
 To reproduce a CI failure, run the same image in your source tree:
 
 ```
-docker run --rm -it -v "$PWD:/build" -w /build ghcr.io/linux-nvme/debian:latest bash
+docker run --rm -it -v "$PWD:/build" -w /build \
+    ghcr.io/linux-nvme/containers/nvme-cli-debian:latest bash
 ```
 
 With Podman on a system with SELinux, use `-v "$PWD:/build:Z"`.
@@ -119,7 +122,7 @@ In a VM of KubeVirt:
 volumes:
   - name: root
     containerDisk:
-      image: ghcr.io/linux-nvme/nvmetcli-fedora-containerdisk:latest
+      image: ghcr.io/linux-nvme/containers/nvmetcli-fedora-containerdisk:latest
 ```
 
 nvmetcli runs its tests this way, with the `kubevirt-action` of
@@ -132,7 +135,7 @@ runner in a cluster with KubeVirt:
           repository: linux-blktests/blktests-ci
       - uses: ./.github/actions/kubevirt-action
         with:
-          container_disk_image: ghcr.io/linux-nvme/nvmetcli-fedora-containerdisk:latest
+          container_disk_image: ghcr.io/linux-nvme/containers/nvmetcli-fedora-containerdisk:latest
           run_cmds: |
             sudo modprobe nvmet
 ```
@@ -141,7 +144,7 @@ To get the qcow2 file, for example for QEMU, copy it out of the image. The
 image has no command, so `docker create` needs a dummy one:
 
 ```
-docker create --name disk ghcr.io/linux-nvme/nvmetcli-fedora-containerdisk:latest none
+docker create --name disk ghcr.io/linux-nvme/containers/nvmetcli-fedora-containerdisk:latest none
 docker cp disk:/disk/. .
 docker rm disk
 ```

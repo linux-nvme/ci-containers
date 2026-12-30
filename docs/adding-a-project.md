@@ -3,12 +3,15 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Adding a project
 
-A project needs a file in `config/projects/` and nothing else. The workflows
-find it there, build its images and publish them.
+The images of a project are in a repository of its own: a file with the package
+lists, and four short workflows which call those of ci-containers. Several
+projects can share one, like
+[linux-nvme/containers](https://github.com/linux-nvme/containers).
 
 ## 1. Write the configuration
 
-For a project `myproject`, create `config/projects/myproject.yaml`:
+For a project `myproject`, create `projects/myproject.yaml` in the new
+repository:
 
 ```yaml
 version: 1
@@ -45,14 +48,15 @@ Name the images `<project>-<distro>`, with the type at the end if there is one:
 | VM disk | `myproject-fedora-containerdisk` |
 | Cross container | `myproject-ubuntu-cross-armhf` |
 
-All images share one registry, so a name can only be used once. The images of
-nvme-cli, such as `debian`, are older than this rule.
+A name can only be used once in a repository.
 
 ## 2. Check it
 
+With ci-containers checked out next to the repository:
+
 ```
-./generate list --project myproject
-./generate generate --project myproject
+../ci-containers/generate list
+../ci-containers/generate generate
 ```
 
 A mistake, for example an unknown key or a bundle without a list for one of the
@@ -61,7 +65,7 @@ distros, is reported. The Dockerfiles are in `build/<image name>/`.
 To build one of the images, with Docker or Podman:
 
 ```
-./generate build --docker podman --name myproject-debian
+../ci-containers/generate build --docker podman --name myproject-debian
 ```
 
 [Building locally](building.md) has the details.
@@ -69,22 +73,24 @@ To build one of the images, with Docker or Podman:
 The [example project](https://github.com/linux-nvme/ci-containers/tree/main/examples/projects/example)
 has all kinds of images, and a tool which is built from source.
 
-## 3. Open a pull request
+## 3. Add the workflows
 
-The pull request builds all images without publishing them. A package which
-doesn't exist in one of the distros fails there.
+Copy them from [In another repository](workflows.md#in-another-repository). With
+the first push to `main` the images are published with the tag `next`, at
+`ghcr.io/<owner>/<repository>/<image name>`. Make the new packages public if they
+aren't. The first [release](workflows.md#release) adds the tag `latest`.
 
-After the merge the images are published with the tag `next`, and with the next
-[release](workflows.md#release) as `latest`.
+From then on a pull request builds all images without publishing them. A package
+which doesn't exist in one of the distros fails there.
 
 ## Large projects
 
 Instead of a file, a project can be a directory with several files. They are
-merged, and the names of the files don't matter. Each has its own `version`. nvme-cli keeps its package
-lists separate this way:
+merged, and the names of the files don't matter. Each has its own `version`.
+nvme-cli keeps its package lists separate this way:
 
 ```
-config/projects/nvme-cli/
+projects/nvme-cli/
   images.yaml
   bundles.yaml
 ```
