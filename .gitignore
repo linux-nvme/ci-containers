@@ -4,3 +4,7 @@
 
 # scripts/build-muon.sh
 /.build/
+
+# The guide
+/docs/_build/
+/.venv/

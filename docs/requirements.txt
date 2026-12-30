@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+sphinx==9.2.0
+sphinx-rtd-theme==3.1.0
+myst-parser==5.2.0
+# For the config, conf.py loads it with ../generate.
+jinja2
+pyyaml
