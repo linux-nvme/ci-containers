@@ -3,8 +3,18 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Configuration
 
-All configuration is in `config/`. The script `generate` and the GitHub
-workflows only follow it, they know nothing about the projects.
+The script `generate` and the GitHub workflows only follow the configuration,
+they know nothing about the projects.
+
+Each project has its images and package lists in its own repository:
+
+```
+projects/
+  nvmetcli.yaml       a project in one file
+  nvme-cli/           the same, split into several files, and a build script
+```
+
+What all projects share is in ci-containers:
 
 ```
 config/
@@ -12,9 +22,6 @@ config/
   bundles.yaml        package lists for all projects
   templates/          the Dockerfile of each distro
   containerdisks/     the script of each distro to install into a VM disk
-  projects/
-    nvmetcli.yaml     a project: its images and package lists
-    nvme-cli/         the same, split into several files, and a build script
 ```
 
 `generate` checks the configuration each time it runs. All single values are

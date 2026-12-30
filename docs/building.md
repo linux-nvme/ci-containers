@@ -3,11 +3,26 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Building locally
 
-`generate` renders the Dockerfiles from `config/` and builds
-the images. It needs Python 3 with PyYAML and Jinja2:
+`generate` renders the Dockerfiles from the configuration and builds the images. It needs Python 3 with PyYAML and Jinja2:
 
 - Debian, Ubuntu: `apt install python3-yaml python3-jinja2`
 - Fedora: `dnf install python3-pyyaml python3-jinja2`
+
+It reads the projects from the directory `projects/` in the current directory, and
+creates `build/` and `bin/` there. So start it in the repository with the
+projects. The distros and the shared bundles are always those of ci-containers:
+
+```
+cd containers
+../ci-containers/generate list
+```
+
+For another directory, use the option `--config` before the command, e.g.
+`./generate --config examples/projects list` in ci-containers itself.
+
+The examples below use the images of
+[linux-nvme/containers](https://github.com/linux-nvme/containers), and leave out
+the path of `generate`.
 
 ## Commands
 
@@ -31,25 +46,11 @@ workflows.
 ./generate list --distro fedora
 ./generate build --project nvmetcli --distro debian
 ./generate build --kind cross --arch armhf
-./generate build --name blktests-fedora-containerdisk
+./generate build --name nvmetcli-fedora-containerdisk
 ```
 
 Without `--kind`, `--arch` or `--name`, `build` only builds the containers. The
 cross containers and VM disks have to be asked for.
-
-## Projects in another directory
-
-The projects don't have to be in `config/projects/`. With `--config`, before the
-command, `generate` reads them from another directory, for example one in the
-repository of the project:
-
-```
-cd myproject
-../ci-containers/generate --config ci/containers list
-```
-
-`build/` and `bin/` are created in the current directory. The distros and the
-shared bundles are always those of ci-containers.
 
 ## Docker or Podman
 
@@ -57,8 +58,8 @@ The default is `sudo docker`. Use `--docker` or the variable `DOCKER` for
 something else:
 
 ```
-./generate build --docker podman --name fedora
-DOCKER=docker ./generate build --name fedora
+./generate build --docker podman --name nvme-cli-fedora
+DOCKER=docker ./generate build --name nvme-cli-fedora
 ```
 
 A built image has the tag `ci:<image name>`, with a dash instead of a dot:
@@ -74,13 +75,13 @@ VM disk the qcow2 file. It isn't checked in.
 
 ## Images with a tool
 
-For an image with a [tool](configuration.md#tools), such as `debian`, `build`
+For an image with a [tool](configuration.md#tools), such as `nvme-cli-debian`, `build`
 first builds the staging image, runs the build script in it and copies the
 binaries to `bin/`. To use what is already there:
 
 ```
 ./generate tool muon debian
-./generate build --no-tools --name debian
+./generate build --no-tools --name nvme-cli-debian
 ```
 
 ## VM disks

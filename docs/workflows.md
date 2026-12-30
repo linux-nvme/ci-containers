@@ -6,8 +6,10 @@
 The GitHub workflows get their jobs from `./generate matrix`. A new image or
 project needs no change here.
 
-`build.yml` and `pr.yml` both call `images.yml`, which has the jobs to build the
-images. Only `build.yml` publishes them.
+ci-containers has the workflows which do the work: `images.yml` to build and
+publish the images, `release.yml` and `registry.yml`. The repositories with
+projects [call them](#in-another-repository) from their own `build.yml`, `pr.yml`,
+`release.yml` and `cleanup.yml`.
 
 ## Stages
 
@@ -16,18 +18,19 @@ images. Only `build.yml` publishes them.
 | 1 | `matrix` | Check the configuration and read the jobs from it |
 | 2 | `staging` | Build the staging images, e.g. `muon-debian-staging` |
 | 3 | `tools` | Build the tools in them, e.g. muon |
-| 4 | `images_with_tools` | Build the images which use a tool, e.g. `debian` |
+| 4 | `images_with_tools` | Build the images which use a tool, e.g. `nvme-cli-debian` |
 
 All other images, in the jobs `images` and `containerdisks`, start directly
 after the first stage. When an image fails, the others are still built.
 
 ## Pull requests
 
-`pr.yml` builds all images and those of the project in `examples/`, but publishes
-nothing. The example has an image for each distro, kind and architecture, so a
-change in `distros.yaml` or in the templates is always tested. It only runs when something
-changes which affects the images. A successful build of a VM disk doesn't mean
-that it boots, this isn't tested.
+`pr.yml` builds all images, but publishes nothing. A successful build of a VM
+disk doesn't mean that it boots, this isn't tested.
+
+In ci-containers it builds the project in `examples/`. That one has an image for
+each distro, kind and architecture, so a change in `distros.yaml` or in the
+templates is always tested.
 
 `check.yml` lints and tests `generate` and the shell scripts.
 
@@ -69,7 +72,7 @@ A git tag alone doesn't start a release.
 
 ## Cleanup
 
-`registry.yml` runs every Sunday and deletes the builds which were never
+`cleanup.yml` runs every Sunday and deletes the builds which were never
 released and are older than a week. Everything with the tag of a release, `next`
 or `latest` is kept: binaries are built in these images, so it has to be possible
 to look at the image later. The age and the tags can be changed in the
@@ -81,6 +84,12 @@ workflow by hand. It then only lists what it would delete, unless you turn off
 
 An image which is removed from the configuration isn't cleaned up anymore.
 Delete its package on GitHub.
+
+## Release of ci-containers
+
+ci-containers has no images of its own. Its release is a git tag with a release on
+GitHub. The repositories with projects use it once they change the version after
+the `@` in their workflows.
 
 ## In another repository
 
@@ -159,12 +168,19 @@ name: Cleanup
 on:
   schedule:
     - cron: "0 0 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        type: boolean
+        default: true
 permissions:
   contents: read
   packages: write
 jobs:
   cleanup:
     uses: linux-nvme/ci-containers/.github/workflows/registry.yml@v2.0
+    with:
+      dry-run: ${{ inputs.dry-run || false }}
 ```
 
 To check an attestation of these images, `--repo` is the repository with the

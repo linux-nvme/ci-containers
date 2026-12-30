@@ -29,7 +29,7 @@ from . import build, release, workflows
 from .config import SHARED_DIR, Config, Image, Kind, load_config
 from .errors import Error
 
-DEFAULT_CONFIG = SHARED_DIR / "projects"
+DEFAULT_CONFIG = Path("projects")
 
 type Command = Callable[[Config, argparse.Namespace], None]
 
@@ -111,7 +111,7 @@ def _config_option() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_CONFIG,
         metavar="DIR",
-        help="Directory with the projects (default: those of ci-containers)",
+        help="Directory with the projects (default: %(default)s)",
     )
     return parser
 

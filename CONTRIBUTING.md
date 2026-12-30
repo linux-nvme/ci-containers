@@ -6,8 +6,12 @@
 Bug reports, packages, distros and new projects are welcome. For a question or
 an idea, open an [issue](https://github.com/linux-nvme/ci-containers/issues).
 
-- **A package or an image:** change the files in `config/`, see
-  [Configuration](docs/configuration.md).
+- **A package or an image:** change it in the repository of the project, for
+  nvme-cli and nvmetcli this is
+  [linux-nvme/containers](https://github.com/linux-nvme/containers).
+- **A distro or a template:** change the files in `config/`, see
+  [Configuration](docs/configuration.md). A new distro also needs an image in
+  `examples/`.
 - **A new project:** follow [Adding a project](docs/adding-a-project.md).
 - **The code of `generate`:** the setup and the checks are in
   [Building locally](docs/building.md#working-on-generate). Add a test for a

@@ -30,17 +30,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # It has an image for each distro, kind and arch.
-  example:
-    name: Example
-    uses: ./.github/workflows/images.yml
-    with:
-      config: examples/projects
-      publish: false
-
+  # The example has an image for each distro, kind and arch.
   images:
     name: Images
     uses: ./.github/workflows/images.yml
     with:
-      config: config/projects
+      config: examples/projects
       publish: false

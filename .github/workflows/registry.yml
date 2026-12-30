@@ -7,6 +7,9 @@
 
 name: "♻ Cleanup GHCR"
 
+# Delete old builds from the registry. The repositories with projects call this,
+# see docs/workflows.md.
+
 on:
   workflow_call:
     inputs:
@@ -18,18 +21,7 @@ on:
         description: 'Only list the versions, do not delete them'
         type: boolean
         default: false
-  schedule:
-    - cron: "0 0 * * 0"  # At 00:00 on Sunday.
-  workflow_dispatch:
-    inputs:
-      reason:
-        description: 'Reason for manual trigger'
-        required: true
-        default: 'Manual trigger'
-      dry-run:
-        description: 'Only list the versions, do not delete them'
-        type: boolean
-        default: true
+
 jobs:
   config:
     name: Read the config
@@ -57,8 +49,7 @@ jobs:
       - name: Read what to clean up from the config
         id: config
         env:
-          # Without a caller it is for the projects in this repository.
-          CONFIG: ${{ inputs.config || 'config/projects' }}
+          CONFIG: ${{ inputs.config }}
         run: |
           matrix="$(.ci-containers/generate --config "${CONFIG}" cleanup)"
           echo "matrix=${matrix}" | tee -a "$GITHUB_OUTPUT"

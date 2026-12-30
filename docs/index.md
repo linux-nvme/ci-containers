@@ -4,11 +4,13 @@
 # ci-containers
 
 ci-containers builds container images and VM disks for continuous integration
-and publishes them at `ghcr.io/linux-nvme`. A CI job which uses them has its
-compiler, libraries and tools ready and doesn't install packages on every run.
+and publishes them. A CI job which uses them has its compiler, libraries and
+tools ready and doesn't install packages on every run.
 
-The images are made for the Linux NVMe tooling, but any project can
-[add its own](adding-a-project.md) with a single configuration file.
+A project has its package lists in a [repository of its own](adding-a-project.md).
+The one of the Linux NVMe projects is
+[linux-nvme/containers](https://github.com/linux-nvme/containers), its images are
+the examples in this guide.
 
 Use a published image in a GitHub workflow:
 
@@ -17,7 +19,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/linux-nvme/debian:latest
+      image: ghcr.io/linux-nvme/containers/nvme-cli-debian:latest
     steps:
       - uses: actions/checkout@v6
       - run: meson setup .build && meson compile -C .build
@@ -30,7 +32,6 @@ The project is developed at <https://github.com/linux-nvme/ci-containers>.
 :maxdepth: 1
 
 using
-images
 ```
 
 ```{toctree}

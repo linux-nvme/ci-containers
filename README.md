@@ -3,22 +3,17 @@
 <!-- Author: Daniel Wagner <dwagner@suse.de> -->
 
 # ci-containers
-Pre-built containers and VM disks for continuous integration, published at
-`ghcr.io/linux-nvme`. They are made for the Linux NVMe tooling, but any project
-can add its own.
+Build, publish and release containers and VM disks for continuous integration
+from simple package lists. A project keeps its lists in a repository of its own,
+and calls the workflows of this one.
 
-Use an image in a GitHub workflow:
-
-```yaml
-    container:
-      image: ghcr.io/linux-nvme/debian:latest
-```
-
-Build one locally:
+[linux-nvme/containers](https://github.com/linux-nvme/containers) is such a
+repository, for the Linux NVMe projects. The [example](examples/projects/example)
+has all kinds of images. To build one of it:
 
 ```
-./generate list
-./generate build --name nvmetcli-fedora
+./generate --config examples/projects list
+./generate --config examples/projects build --name example-fedora
 ```
 
 ## Documentation
