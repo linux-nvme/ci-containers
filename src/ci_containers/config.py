@@ -20,7 +20,11 @@ import yaml
 from .errors import Error
 from .schema import Check, dict_of, list_of, record, text
 
-CONFIG_DIR = Path("config")
+# The checkout of ci-containers, and the part of the config for all projects.
+ROOT = Path(__file__).resolve().parents[2]
+SHARED_DIR = ROOT / "config"
+
+# Relative to the current directory, like everything which is created.
 BUILD_DIR = Path("build")
 
 # Version of the format of the project config. Optional keys can be added,
@@ -263,13 +267,14 @@ def load_files(
     return merged
 
 
-def github_repository() -> str:
-    """The GitHub repository, <owner>/<name>."""
+def github_repository(directory: Path = Path()) -> str:
+    """The GitHub repository of a directory, <owner>/<name>."""
     if repository := os.environ.get("GITHUB_REPOSITORY"):
         return repository
     try:
         remote = subprocess.run(
             ["git", "remote", "get-url", "origin"],
+            cwd=directory,
             text=True,
             capture_output=True,
             check=False,
@@ -285,19 +290,25 @@ def github_repository() -> str:
     return match[1]
 
 
-def load_config(directory: Path) -> Config:
-    """Load the config from a directory and check it."""
-    common = load_files(sorted(directory.glob("*.yaml")), COMMON_FILE)
+def load_config(projects_dir: Path, shared_dir: Path = SHARED_DIR) -> Config:
+    """Load the config and check it.
+
+    The projects can be in another repository. The distros and the bundles for all
+    projects are in the shared directory.
+    """
+    common = load_files(sorted(shared_dir.glob("*.yaml")), COMMON_FILE)
     for key in "distros", "bundles":
         if key not in common:
-            raise Error(f"{directory}: no file has '{key}'")
+            raise Error(f"{shared_dir}: no file has '{key}'")
     distros = common["distros"]
-    repository = github_repository()
+    if not projects_dir.is_dir():
+        raise Error(f"{projects_dir}: no such directory")
+    repository = github_repository(projects_dir)
     projects: dict[str, Project] = {}
     images: list[Image] = []
 
     # A project is either a file or a directory with files.
-    for path in sorted((directory / "projects").iterdir()):
+    for path in sorted(projects_dir.iterdir()):
         if not path.is_dir() and path.suffix != ".yaml":
             raise Error(f"{path}: neither a directory nor a .yaml file")
         name = path.stem
@@ -305,7 +316,7 @@ def load_config(directory: Path) -> Config:
             raise Error(f"{name}: both a file and a directory")
         files = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
         data = load_files(files, PROJECT_FILE, FORMAT_VERSION)
-        projects[name] = _load_project(name, data, repository)
+        projects[name] = _load_project(name, data, files, repository)
         images += _ImageLoader(projects[name], data, distros, common["bundles"]).load()
 
     _check_images(images)
@@ -322,12 +333,14 @@ def format_text(where: str, template: str, **values: str) -> str:
         raise Error(f"{where}: invalid placeholder in '{template}'") from None
 
 
-def _load_project(name: str, data: dict[str, Any], repository: str) -> Project:
+def _load_project(
+    name: str, data: dict[str, Any], files: list[Path], repository: str
+) -> Project:
     tools = {
         tool: Tool(
             name=tool,
             bundles=spec["bundles"],
-            script=Path(spec["script"]),
+            script=_find_script(name, spec["script"], files),
             binaries=spec["binaries"],
         )
         for tool, spec in data.get("tools", {}).items()
@@ -357,6 +370,14 @@ def _load_project(name: str, data: dict[str, Any], repository: str) -> Project:
         labels=labels | data.get("labels", {}),
         tools=tools,
     )
+
+
+def _find_script(project: str, script: str, files: list[Path]) -> Path:
+    """The script of a tool, it is next to the config files of the project."""
+    path = files[0].parent / script
+    if not path.is_file():
+        raise Error(f"{project}: {path} is missing")
+    return path
 
 
 class _ImageLoader:

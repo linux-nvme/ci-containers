@@ -6,9 +6,9 @@
 """
 ci-containers build tool.
 
-Renders the Dockerfiles from config/ and builds the images.
-What to build is only in config/, see README.md. This script knows the kinds
-of images, but nothing about the projects:
+Renders the Dockerfiles from the config of the projects and builds the images.
+The files are created in the current directory, in build/ and bin/. This script
+knows the kinds of images, but nothing about the projects:
 
   container      a container with the packages of its bundles
   cross          the same with a cross toolchain, one for each arch
@@ -26,11 +26,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import build, release, workflows
-from .config import CONFIG_DIR, Config, Image, Kind, load_config
+from .config import SHARED_DIR, Config, Image, Kind, load_config
 from .errors import Error
 
-# The checkout, with config/ and scripts/. All paths are relative to it.
-ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = SHARED_DIR / "projects"
 
 type Command = Callable[[Config, argparse.Namespace], None]
 
@@ -104,11 +103,25 @@ def cmd_cleanup(config: Config, args: argparse.Namespace) -> None:
     print(json.dumps(workflows.cleanup_matrix(config)))
 
 
+def _config_option() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=DEFAULT_CONFIG,
+        metavar="DIR",
+        help="Directory with the projects (default: those of ci-containers)",
+    )
+    return parser
+
+
 def build_parser(config: Config) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="generate",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
+        parents=[_config_option()],
+        allow_abbrev=False,
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -189,9 +202,10 @@ def build_parser(config: Config) -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the tool and return its exit code."""
-    os.chdir(ROOT)
     try:
-        config = load_config(CONFIG_DIR)
+        # The options depend on the config, so it is needed before all others.
+        config_dir = _config_option().parse_known_args(argv)[0].config
+        config = load_config(config_dir, SHARED_DIR)
         args = build_parser(config).parse_args(argv)
         args.func(config, args)
     except subprocess.CalledProcessError as e:

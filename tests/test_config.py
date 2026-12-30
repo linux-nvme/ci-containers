@@ -117,7 +117,7 @@ def test_project_directory(config_dir: Path) -> None:
             "bundles": {"own": {"debian": ["vim"]}},
         },
     )
-    config = load_config(config_dir)
+    config = load_config(config_dir / "projects", config_dir)
     assert [i.name for i in config.images] == ["a", "b"]
     assert config.images[1].packages == ["vim"]
 
@@ -200,45 +200,50 @@ def test_vm_image_with_bundles(config_dir: Path, load_project: LoadProject) -> N
 def test_invalid_file(config_dir: Path, content: str, message: str) -> None:
     (config_dir / "projects/proj.yaml").write_text(content, encoding="utf-8")
     with pytest.raises(Error, match=message):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
 
 
 def test_other_file(config_dir: Path) -> None:
     (config_dir / "projects/proj.yml").touch()
     with pytest.raises(Error, match="neither a directory nor a"):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
+
+
+def test_missing_tool_script(load_project: LoadProject) -> None:
+    with pytest.raises(Error, match=r"projects/nope\.sh is missing"):
+        load_project(tools={"t": tool(script="nope.sh")})
 
 
 def test_no_distros(config_dir: Path) -> None:
     (config_dir / "distros.yaml").unlink()
     with pytest.raises(Error, match="no file has 'distros'"):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
 
 
 def test_invalid_distro(config_dir: Path) -> None:
     write_yaml(config_dir / "distros.yaml", {"distros": {"x": {"contaner": "x"}}})
     with pytest.raises(Error, match="distros, x: unknown key 'contaner'"):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
 
 
 def test_duplicate_key(config_dir: Path) -> None:
     path = config_dir / "projects/proj.yaml"
     path.write_text("version: 1\nlabels: {a: x, a: y}\n", encoding="utf-8")
     with pytest.raises(Error, match="duplicate key 'a'"):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
 
 
 def test_key_in_two_files(config_dir: Path) -> None:
     write_yaml(config_dir / "more.yaml", {"bundles": {"base": {}}})
     with pytest.raises(Error, match="'base' already defined in bundles"):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
 
 
 def test_file_and_directory(config_dir: Path) -> None:
     (config_dir / "projects/proj").mkdir()
     write_yaml(config_dir / "projects/proj.yaml", {"version": 1})
     with pytest.raises(Error, match="both a file and a directory"):
-        load_config(config_dir)
+        load_config(config_dir / "projects", config_dir)
 
 
 @pytest.mark.parametrize(
