@@ -109,6 +109,7 @@ Run the same checks as the pull requests:
 ruff check
 ruff format --check
 mypy
+git ls-files -z '*.sh' | xargs -0 shellcheck
 pytest
 ```
 
