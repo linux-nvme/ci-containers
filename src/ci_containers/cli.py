@@ -182,7 +182,7 @@ def build_parser(config: Config) -> argparse.ArgumentParser:
     p.add_argument("--revision", required=True, help="Commit which is released")
     p.add_argument("--dry-run", action="store_true", help="Only check the images")
     p.add_argument("--notes", type=Path, help="Write the list of the images to a file")
-    p.add_argument("version", help="Such as v1.41")
+    p.add_argument("version", help="Such as v2.0")
     add("cleanup", cmd_cleanup, "Print the job matrix of the cleanup workflow as JSON.")
     return parser
 

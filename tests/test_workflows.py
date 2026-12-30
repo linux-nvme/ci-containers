@@ -62,14 +62,14 @@ def test_tags(load_project: LoadProject) -> None:
 
 
 def test_cleanup(config: Config) -> None:
-    """The tags which move are kept, staging images aren't in the registry."""
+    """Releases are kept, and staging images aren't in the registry."""
     assert cleanup_matrix(config) == {
         "include": [
             {
                 "project": "proj",
                 "account": "owner",
                 "image_names": "plain tooled disk vm",
-                "image_tags": "!next !latest",
+                "image_tags": "!next !v* !latest",
                 "cut_off": "1w",
             }
         ]

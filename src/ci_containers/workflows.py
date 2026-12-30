@@ -66,11 +66,11 @@ def cleanup_matrix(config: Config) -> dict[str, list[Job]]:
     jobs = []
     for project in config.projects.values():
         registry = project.registry
-        # Keep what the tags which move point to.
+        # Keep all releases, and what the tags which move point to. Only the
+        # builds which were not released are deleted. A version starts with a "v".
         keep = [
-            tag
+            tag.replace("{version}", "v*")
             for tag in registry.tags + registry.release_tags
-            if "{version}" not in tag
         ]
         names = [
             image.name

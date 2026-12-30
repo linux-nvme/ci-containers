@@ -44,12 +44,12 @@ command to check it.
 ## Release
 
 A release doesn't build anything. It gives the images in `next` the additional
-tags, e.g. `v1.41` and `latest`, so `latest` has exactly the images which were
+tags, e.g. `v2.0` and `latest`, so `latest` has exactly the images which were
 tested as `next`.
 
 1. Check that the images in `next` work, and that the last run of `build.yml` is
    done.
-2. Start the workflow *Release* on `main` with the version, e.g. `v1.41`. It only
+2. Start the workflow *Release* on `main` with the version, e.g. `v2.0`. It only
    checks the images, unless you turn off `dry-run`.
 3. Start it again without `dry-run`.
 
@@ -67,10 +67,11 @@ A git tag alone doesn't start a release.
 
 ## Cleanup
 
-`registry.yml` runs every Sunday and deletes the versions of the images which
-are older than a week. Only those with a tag which moves, `next` and `latest`,
-are kept. So the versions of old releases are deleted too. The age and the tags
-can be changed in the [configuration](configuration.md#registry).
+`registry.yml` runs every Sunday and deletes the builds which were never
+released and are older than a week. Everything with the tag of a release, `next`
+or `latest` is kept: binaries are built in these images, so it has to be possible
+to look at the image later. The age and the tags can be changed in the
+[configuration](configuration.md#registry).
 
 Deleted versions are gone for good. After a change of these settings, start the
 workflow by hand. It then only lists what it would delete, unless you turn off
