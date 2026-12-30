@@ -1,0 +1,89 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+name: "Release"
+
+# Release the images which are published as :next, without building them again.
+# See docs/workflows.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. v1.41'
+        required: true
+      dry-run:
+        description: 'Only check the images, do not release them'
+        type: boolean
+        default: true
+
+# This doesn't wait for a running build of main. The images have to be from the
+# released commit, so while they are replaced the release stops with an error.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  packages: write
+  attestations: read
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    name: Release ${{ inputs.version }}
+    if: github.ref == 'refs/heads/main'
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+        with:
+          # For the tag of the previous release.
+          fetch-depth: 0
+
+      - name: Check that the version is new
+        run: |
+          if git rev-parse -q --verify "refs/tags/${VERSION}" >/dev/null; then
+            echo "::error::${VERSION} already exists"
+            exit 1
+          fi
+
+      - name: Install generate dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: python3-yaml python3-jinja2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Check the images, and add the tags
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          args=(--docker docker --revision "${GITHUB_SHA}" --notes notes.md)
+          if [ "${DRY_RUN}" = true ]; then
+            args+=(--dry-run)
+          fi
+          ./generate release "${args[@]}" "${VERSION}"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the git tag and the release
+        if: ${{ !inputs.dry-run }}
+        run: |
+          previous="$(git describe --tags --abbrev=0)"
+          gh release create "${VERSION}" --target "${GITHUB_SHA}" \
+              --title "${VERSION}" --notes-file notes.md \
+              --generate-notes --notes-start-tag "${previous}"

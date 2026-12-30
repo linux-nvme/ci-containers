@@ -12,7 +12,7 @@ from .config import Config, Image, Kind
 type Job = dict[str, Any]
 
 
-def build_matrix(config: Config, version: str = "") -> dict[str, dict[str, list[Job]]]:
+def build_matrix(config: Config) -> dict[str, dict[str, list[Job]]]:
     """The jobs of the build workflows. The tools are built before the images."""
     stages: dict[str, list[Job]] = {
         "staging": [],
@@ -35,7 +35,7 @@ def build_matrix(config: Config, version: str = "") -> dict[str, dict[str, list[
             "local_tag": image.local_tag,
         }
         if not image.staging:
-            job |= _publish_settings(image, version)
+            job |= _publish_settings(image)
         stages[_stage(image)].append(job)
     stages["tools"] = list(tools.values())
     return {stage: {"include": jobs} for stage, jobs in stages.items()}
@@ -49,16 +49,15 @@ def _stage(image: Image) -> str:
     return "images_with_tools" if image.tools else "images"
 
 
-def _publish_settings(image: Image, version: str) -> Job:
-    registry = image.project.registry
-    tags = registry.tags + (registry.release_tags if version else [])
+def _publish_settings(image: Image) -> Job:
+    tags = image.project.registry.tags
     return {
         "url": image.url,
         "context": str(image.context),
         "dockerfile": str(image.dockerfile),
         # The disk is built by installing packages into another one.
         "guestfs": image.kind is Kind.CONTAINERDISK and not image.vm_image,
-        "tags": "\n".join(f"{image.url}:{tag.format(version=version)}" for tag in tags),
+        "tags": "\n".join(f"{image.url}:{tag}" for tag in tags),
     }
 
 

@@ -25,7 +25,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from . import build, workflows
+from . import build, release, workflows
 from .config import CONFIG_DIR, Config, Image, Kind, load_config
 from .errors import Error
 
@@ -89,7 +89,15 @@ def cmd_tool(config: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_matrix(config: Config, args: argparse.Namespace) -> None:
-    print(json.dumps(workflows.build_matrix(config, args.version)))
+    print(json.dumps(workflows.build_matrix(config)))
+
+
+def cmd_release(config: Config, args: argparse.Namespace) -> None:
+    release.check_version(args.version)
+    candidates = release.find_candidates(config, args.revision, args.docker)
+    release.publish(candidates, args.version, args.docker, dry_run=args.dry_run)
+    if args.notes:
+        args.notes.write_text(release.notes(candidates), encoding="utf-8")
 
 
 def cmd_cleanup(config: Config, args: argparse.Namespace) -> None:
@@ -163,12 +171,18 @@ def build_parser(config: Config) -> argparse.ArgumentParser:
     )
     p.add_argument("tool")
     p.add_argument("distro", choices=list(config.distros))
-    p = add("matrix", cmd_matrix, "Print the GitHub Actions job matrices as JSON.")
-    p.add_argument(
-        "--version",
-        default="",
-        help="Version of the release, for the tags of the images",
+    add("matrix", cmd_matrix, "Print the GitHub Actions job matrices as JSON.")
+    p = add(
+        "release",
+        cmd_release,
+        "Add the tags of a release to the published images, for the release workflow. "
+        "Changes nothing if one of them wasn't built from the revision.",
+        [docker],
     )
+    p.add_argument("--revision", required=True, help="Commit which is released")
+    p.add_argument("--dry-run", action="store_true", help="Only check the images")
+    p.add_argument("--notes", type=Path, help="Write the list of the images to a file")
+    p.add_argument("version", help="Such as v1.41")
     add("cleanup", cmd_cleanup, "Print the job matrix of the cleanup workflow as JSON.")
     return parser
 

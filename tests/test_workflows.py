@@ -45,7 +45,7 @@ def test_stages(config: Config) -> None:
 
 
 def test_staging_is_not_published(config: Config) -> None:
-    (job,) = build_matrix(config, "1.0")["staging"]["include"]
+    (job,) = build_matrix(config)["staging"]["include"]
     assert "tags" not in job
 
 
@@ -55,12 +55,10 @@ def test_guestfs_only_to_install_packages(config: Config) -> None:
     assert not vm["guestfs"]
 
 
-@pytest.mark.parametrize(
-    ("version", "tags"), [("", ["next"]), ("1.2", ["next", "1.2", "latest"])]
-)
-def test_tags(config: Config, version: str, tags: list[str]) -> None:
-    (job,) = build_matrix(config, version)["images"]["include"]
-    assert job["tags"].split("\n") == [f"ghcr.io/owner/plain:{t}" for t in tags]
+def test_tags(load_project: LoadProject) -> None:
+    config = load_project(images=[image(name="a")], registry={"tags": ["next", "x"]})
+    (job,) = build_matrix(config)["images"]["include"]
+    assert job["tags"] == "ghcr.io/owner/a:next\nghcr.io/owner/a:x"
 
 
 def test_cleanup(config: Config) -> None:
