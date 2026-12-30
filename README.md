@@ -31,4 +31,6 @@ The guide is in [docs](docs/index.md):
 - [Building locally](docs/building.md)
 - [Workflows, releases and cleanup](docs/workflows.md)
 
+Changes are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Report security vulnerabilities as [SECURITY.md](SECURITY.md) describes.

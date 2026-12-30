@@ -1,0 +1,26 @@
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- Copyright (C) 2026 Daniel Wagner -->
+<!-- Author: Daniel Wagner <wagi@monom.org> -->
+# Contributing
+
+Bug reports, packages, distros and new projects are welcome. For a question or
+an idea, open an [issue](https://github.com/linux-nvme/ci-containers/issues).
+
+- **A package or an image:** change the files in `config/`, see
+  [Configuration](docs/configuration.md).
+- **A new project:** follow [Adding a project](docs/adding-a-project.md).
+- **The code of `generate`:** the setup and the checks are in
+  [Building locally](docs/building.md#working-on-generate). Add a test for a
+  change of the behavior.
+
+## Pull requests
+
+- Keep each commit to one logical change which works on its own, and explain in
+  the message why it is needed.
+- Sign off your commits with `git commit -s`. With it you agree to the
+  [Developer Certificate of Origin](https://developercertificate.org).
+- The pull request builds all images without publishing them. The VM disks take
+  about 20 minutes. They aren't booted, so say if you have tested that.
+
+Report security vulnerabilities as described in [SECURITY.md](SECURITY.md), not
+in an issue.
