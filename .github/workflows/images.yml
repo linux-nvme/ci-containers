@@ -64,6 +64,7 @@ jobs:
           context: ${{ matrix.context }}
           dockerfile: ${{ matrix.dockerfile }}
           tags: ${{ matrix.tags }}
+          sbom: ${{ matrix.sbom }}
           publish: ${{ inputs.publish }}
           token: ${{ github.token }}
 
@@ -158,6 +159,7 @@ jobs:
           context: ${{ matrix.context }}
           dockerfile: ${{ matrix.dockerfile }}
           tags: ${{ matrix.tags }}
+          sbom: ${{ matrix.sbom }}
           publish: ${{ inputs.publish }}
           token: ${{ github.token }}
 
@@ -187,5 +189,6 @@ jobs:
           context: ${{ matrix.context }}
           dockerfile: ${{ matrix.dockerfile }}
           tags: ${{ matrix.tags }}
+          sbom: ${{ matrix.sbom }}
           publish: ${{ inputs.publish }}
           token: ${{ github.token }}

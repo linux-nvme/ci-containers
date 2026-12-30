@@ -121,19 +121,29 @@ def test_all_problems_are_reported(config: Config, registry: Registry) -> None:
 def test_attestation(config: Config, registry: Registry, gh: Path) -> None:
     release.find_candidates(config, REVISION, registry.docker)
     calls = gh.read_text(encoding="utf-8").splitlines()
-    assert len(calls) == 2
-    assert calls[0] == (
-        "attestation verify oci://ghcr.io/owner/a@sha256:a --repo=Owner/repo "
+    assert calls == [
+        f"attestation verify oci://ghcr.io/owner/{name}@sha256:{name} "
+        f"--predicate-type={predicate} --repo=Owner/repo "
         "--signer-workflow=Owner/repo/.github/workflows/images.yml "
         "--source-ref=refs/heads/main --source-digest=c0ffee"
-    )
+        for name in ("a", "b")
+        for predicate in (release.PROVENANCE, release.SBOM)
+    ]
+
+
+def test_vm_disk_has_no_sbom(
+    load_project: LoadProject, registry: Registry, gh: Path
+) -> None:
+    config = load_project(images=[image(name="a", kind="containerdisk")])
+    release.find_candidates(config, REVISION, registry.docker)
+    assert release.SBOM not in gh.read_text(encoding="utf-8")
 
 
 def test_invalid_attestation(
     config: Config, registry: Registry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BAD", "sha256:b")
-    with pytest.raises(Error, match="b:next: no valid attestation for sha256:b"):
+    with pytest.raises(Error, match=r"b:next: no valid attestation .* for sha256:b"):
         release.find_candidates(config, REVISION, registry.docker)
 
 

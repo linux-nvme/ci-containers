@@ -192,6 +192,11 @@ class Image:
         return format_text(where, self.vm_image["url"], **self.vm_image)
 
     @property
+    def has_sbom(self) -> bool:
+        """Whether its packages can be listed, not possible inside a VM disk."""
+        return self.kind is not Kind.CONTAINERDISK
+
+    @property
     def binaries(self) -> list[str]:
         """The binaries of all tools of the image."""
         return [binary for tool in self.tools for binary in tool.binaries]
