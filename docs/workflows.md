@@ -6,11 +6,14 @@
 The GitHub workflows get their jobs from `./generate matrix`. A new image or
 project needs no change here.
 
+`build.yml` and `pr.yml` both call `images.yml`, which has the jobs to build the
+images. Only `build.yml` publishes them.
+
 ## Stages
 
 | Stage | Job | |
 |---|---|---|
-| 1 | `matrix` or `render` | Read the configuration |
+| 1 | `matrix` | Check the configuration and read the jobs from it |
 | 2 | `staging` | Build the staging images, e.g. `muon-debian-staging` |
 | 3 | `tools` | Build the tools in them, e.g. muon |
 | 4 | `images_with_tools` | Build the images which use a tool, e.g. `debian` |
@@ -23,6 +26,8 @@ after the first stage. When an image fails, the others are still built.
 `pr.yml` builds all images, but publishes nothing. It only runs when something
 changes which affects the images. A successful build of a VM disk doesn't mean
 that it boots, this isn't tested.
+
+`check.yml` lints and tests `generate` and the shell scripts.
 
 `docs.yml` builds this guide.
 
