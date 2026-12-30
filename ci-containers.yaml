@@ -9,7 +9,7 @@ base_images:
   debian: "debian:trixie-slim"
   fedora: "fedora:45"
   tumbleweed: "opensuse/tumbleweed:latest"
-  alpine: "alpine:latest"
+  alpine: "alpine:3.25"
   ubuntu: "ubuntu:noble"
 
 containerdisk_base_images:
