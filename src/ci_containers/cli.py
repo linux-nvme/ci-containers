@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+"""
+ci-containers build tool.
+
+Renders the Dockerfiles from config/ and templates/ and builds the images.
+What to build is only in config/, see README.md. This script knows the kinds
+of images, but nothing about the projects:
+
+  container      a container with the packages of its bundles
+  cross          the same with a cross toolchain, one for each arch
+  containerdisk  a KubeVirt VM disk
+
+Run `./generate <subcommand> --help` for the options of each subcommand.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from . import build, workflows
+from .config import Config, Image, Kind, load_config
+from .errors import Error
+
+# The checkout, with config/, templates/ and scripts/. All paths are relative
+# to it.
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG_DIR = Path("config")
+
+type Command = Callable[[Config, argparse.Namespace], None]
+
+
+def select(config: Config, args: argparse.Namespace) -> list[Image]:
+    """The images which match the options."""
+    images = [
+        image
+        for image in config.images
+        # The staging images are built together with the tools.
+        if (args.name or not image.staging)
+        and args.project in (None, image.project.name)
+        and args.kind in (None, image.kind)
+        and args.distro in (None, image.distro)
+        and args.arch in (None, image.arch)
+        and args.name in (None, image.name)
+    ]
+    if not images:
+        raise Error("no image matches the given options")
+    return images
+
+
+def cmd_list(config: Config, args: argparse.Namespace) -> None:
+    for i in select(config, args):
+        line = f"{i.name:36} {i.project.name:10} {i.kind:14} {i.distro:11} {i.arch}"
+        print(line.rstrip())
+
+
+def cmd_generate(config: Config, args: argparse.Namespace) -> None:
+    for image in select(config, args):
+        build.write_dockerfile(image)
+
+
+def cmd_prepare(config: Config, args: argparse.Namespace) -> None:
+    for image in select(config, args):
+        build.prepare(image, args.docker)
+
+
+def cmd_build(config: Config, args: argparse.Namespace) -> None:
+    # The other kinds take long or need root, only build them if asked for.
+    if not (args.kind or args.name or args.arch):
+        args.kind = Kind.CONTAINER
+    for image in select(config, args):
+        build.build_image(config, image, args.docker, build_tools=not args.no_tools)
+
+
+def cmd_tool(config: Config, args: argparse.Namespace) -> None:
+    for image in config.images:
+        for tool, staging in config.staging_images(image):
+            if (tool.name, staging.distro) == (args.tool, args.distro):
+                if not args.no_image:
+                    build.build_image(config, staging, args.docker)
+                build.build_tool(tool, staging, args.docker)
+                return
+    raise Error(f"no image uses '{args.tool}' for distro '{args.distro}'")
+
+
+def cmd_matrix(config: Config, args: argparse.Namespace) -> None:
+    print(json.dumps(workflows.build_matrix(config, args.version)))
+
+
+def cmd_cleanup(config: Config, args: argparse.Namespace) -> None:
+    print(json.dumps(workflows.cleanup_matrix(config)))
+
+
+def build_parser(config: Config) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="generate",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    selection = argparse.ArgumentParser(add_help=False)
+    group = selection.add_argument_group("selection (default: all images)")
+    group.add_argument("--project", choices=list(config.projects))
+    group.add_argument("--kind", choices=[kind.value for kind in Kind])
+    group.add_argument("--distro", choices=list(config.distros))
+    arches = {image.arch for image in config.images if image.arch}
+    group.add_argument("--arch", choices=sorted(arches))
+    group.add_argument("--name", help="Name of the image, see `./generate list`")
+
+    docker = argparse.ArgumentParser(add_help=False)
+    docker.add_argument(
+        "--docker",
+        default=os.environ.get("DOCKER", "sudo docker"),
+        help="Container command (default: $DOCKER or 'sudo docker')",
+    )
+
+    def add(
+        name: str,
+        func: Command,
+        text: str,
+        parents: Sequence[argparse.ArgumentParser] = (),
+    ) -> argparse.ArgumentParser:
+        p = sub.add_parser(name, help=text, description=text, parents=parents)
+        p.set_defaults(func=func)
+        return p
+
+    add("list", cmd_list, "List the images.", [selection])
+    add("generate", cmd_generate, "Render the Dockerfiles.", [selection])
+    add(
+        "prepare",
+        cmd_prepare,
+        "Render the Dockerfiles and create the VM disks.",
+        [selection, docker],
+    )
+    p = add(
+        "build",
+        cmd_build,
+        "Prepare and build the images, and the tools they need. Without --kind, "
+        "--arch or --name only those of kind container.",
+        [selection, docker],
+    )
+    p.add_argument(
+        "--no-tools",
+        action="store_true",
+        help="Don't build the tools, use those in bin/",
+    )
+    p = add(
+        "tool",
+        cmd_tool,
+        "Build a tool in its staging image and copy it to bin/.",
+        [docker],
+    )
+    p.add_argument(
+        "--no-image",
+        action="store_true",
+        help="Don't build the staging image, use the local one",
+    )
+    p.add_argument("tool")
+    p.add_argument("distro", choices=list(config.distros))
+    p = add("matrix", cmd_matrix, "Print the GitHub Actions job matrices as JSON.")
+    p.add_argument(
+        "--version",
+        default="",
+        help="Version of the release, for the tags of the images",
+    )
+    add("cleanup", cmd_cleanup, "Print the job matrix of the cleanup workflow as JSON.")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the tool and return its exit code."""
+    os.chdir(ROOT)
+    try:
+        config = load_config(CONFIG_DIR)
+        args = build_parser(config).parse_args(argv)
+        args.func(config, args)
+    except subprocess.CalledProcessError as e:
+        # The command has printed what went wrong.
+        return e.returncode
+    except (Error, FileNotFoundError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0

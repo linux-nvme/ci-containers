@@ -16,6 +16,7 @@ on:
       - 'docs/**'
       - 'config/**'
       - generate
+      - 'src/**'
       - .readthedocs.yaml
       - .github/workflows/docs.yml
 
