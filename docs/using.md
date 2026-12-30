@@ -45,6 +45,27 @@ jobs:
 The job runs as root, but the checkout belongs to another user. Without
 `safe.directory`, git refuses to work in it.
 
+## Verify where an image comes from
+
+Each image has a signed attestation, which says from which commit and by which
+workflow of this repository it was built. Check it with the [GitHub
+CLI](https://cli.github.com):
+
+```
+gh attestation verify oci://ghcr.io/linux-nvme/debian:latest \
+    --repo linux-nvme/ci-containers \
+    --signer-workflow linux-nvme/ci-containers/.github/workflows/images.yml \
+    --source-ref refs/heads/main
+```
+
+Images from before the attestations were added have none.
+
+A tag can point to another image a moment later. To build something which is
+released, look up the digest once, verify it and use the same one for the build,
+`ghcr.io/linux-nvme/debian@sha256:...`. Then the digest also tells later which
+image was used. The attestation covers how the image was built, but not the
+packages of the distro in it.
+
 ## Cross containers
 
 The `ubuntu-cross-<arch>` images have a cross toolchain, and the libraries of

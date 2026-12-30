@@ -24,6 +24,9 @@ concurrency:
 
 permissions:
   packages: write
+  # To sign and store the attestations.
+  id-token: write
+  attestations: write
   contents: write
 
 jobs:

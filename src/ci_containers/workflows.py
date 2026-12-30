@@ -53,6 +53,7 @@ def _publish_settings(image: Image, version: str) -> Job:
     registry = image.project.registry
     tags = registry.tags + (registry.release_tags if version else [])
     return {
+        "url": image.url,
         "context": str(image.context),
         "dockerfile": str(image.dockerfile),
         # The disk is built by installing packages into another one.
