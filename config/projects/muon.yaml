@@ -11,7 +11,7 @@ images:
   - name: "{distro}.staging"
     description: "Staging container to build the muon and samurai tools for Linux NVMe CI ({distro})"
     bundles: [muon]
-    distros: [debian, fedora, tumbleweed, alpine]
+    distros: [debian]
     release_tags: [main]
 
 tools:
@@ -36,45 +36,3 @@ bundles:
       - libcap-ng-dev
       - python3
       - python3-yaml
-    fedora:
-      - ca-certificates
-      - cmake
-      - make
-      - meson
-      - git
-      - gcc
-      - pkgconf-pkg-config
-      - libcurl-devel
-      - libarchive-devel
-      - pam-devel
-      - libcap-ng-devel
-      - python3
-      - python3-yaml
-    tumbleweed:
-      - ca-certificates
-      - cmake
-      - make
-      - meson
-      - git
-      - gcc
-      - pkg-config
-      - libcurl-devel
-      - libarchive-devel
-      - pam-devel
-      - libcap-ng-devel
-      - python3
-      - python3-PyYAML
-    alpine:
-      - ca-certificates
-      - cmake
-      - make
-      - git
-      - gcc
-      - pkgconf
-      - curl-dev
-      - libarchive-dev
-      - python3
-      - py3-yaml
-      - bash
-      - musl-dev
-      - meson
