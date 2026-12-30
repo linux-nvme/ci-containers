@@ -27,6 +27,7 @@ dev = [
     "mypy==2.5.0",
     "pytest==9.2.0",
     "ruff==0.17.8",
+    "shellcheck-py==0.12.0.1",
     "types-pyyaml==6.0.12.20261230",
 ]
 

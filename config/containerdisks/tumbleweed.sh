@@ -29,6 +29,7 @@ zypper -n in -l "$@"
 #     omit the virtio_blk/xfs (and virtiofs) drivers the KubeVirt VM needs.
 # Repair both: rebuild a generic initramfs for the installed kernel and rewrite
 # the bogus root= to the real root device taken from the guest's fstab.
+# shellcheck disable=SC2012  # the names are kernel versions
 kver="$(ls -1 /lib/modules | sort -V | tail -n1)"
 echo "regenerating generic initramfs for ${kver}"
 rm -f "/boot/initrd-${kver}"

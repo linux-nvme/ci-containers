@@ -5,9 +5,9 @@
 #
 # Author: Daniel Wagner <wagi@monom.org>
 
-name: "Python"
+name: "Check"
 
-# Lint and test ./generate. The images are built by the "PR build" workflow.
+# Lint and test ./generate and the shell scripts. The images are built by the "PR build" workflow.
 
 on:
   pull_request:
@@ -16,10 +16,11 @@ on:
       - pyproject.toml
       - 'src/**'
       - 'tests/**'
+      - 'scripts/**'
       - 'docs/conf.py'
-      # The tests load the config and render all Dockerfiles.
+      # The tests load the config and render all Dockerfiles. It also has scripts.
       - 'config/**'
-      - .github/workflows/python.yml
+      - .github/workflows/check.yml
 
 permissions:
   contents: read
@@ -53,6 +54,10 @@ jobs:
       - name: Check the types
         if: ${{ !cancelled() }}
         run: mypy
+
+      - name: Lint the shell scripts
+        if: ${{ !cancelled() }}
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck
 
       - name: Test
         if: ${{ !cancelled() }}
