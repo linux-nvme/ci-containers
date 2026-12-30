@@ -16,7 +16,7 @@ version: 1
 images:
   - name: "myproject-{distro}"
     description: "myproject CI container ({distro})"
-    bundles: [myproject, python]
+    bundles: [myproject]
     distros: [debian, fedora]
 
 bundles:
@@ -33,9 +33,9 @@ bundles:
 
 `version` is the version of the [format](configuration.md#version). This defines
 two images, `myproject-debian` and `myproject-fedora`. Each gets
-the packages of two bundles: `myproject`, defined here, and `python`, which is
-[shared by all projects](configuration.md#shared-bundles). A bundle needs a
-package list for each distro it is used with.
+the packages of the bundle `myproject`. A bundle needs a package list for each
+distro it is used with. An image can have several bundles, also
+[those shared by all projects](configuration.md#shared-bundles).
 
 Name the images `<project>-<distro>`, with the type at the end if there is one:
 

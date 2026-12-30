@@ -7,7 +7,8 @@
 
 # Bundles for all projects. The bundles of a single project are in its config.
 bundles:
-  # Tooling every KubeVirt containerDisk needs on top of its own bundle.
+  # The packages blktests-ci needs to set up a VM, e.g. nvme-cli to prepare the
+  # NVMe drives. It installs what is missing at each boot, see vm-init.sh.j2 there.
   kubevirt-runner:
     debian:
       - sudo
@@ -30,69 +31,3 @@ bundles:
       - nvme-cli
       - sg3_utils
       - lsscsi
-
-  python:
-    debian:
-      - python3
-      - python3-dev
-      - python3-pip
-      - python3-venv
-      - python3-jsonschema
-      - python3-jinja2
-    fedora:
-      - python3
-      - python3-devel
-      - python3-pip
-      - python3-jsonschema
-      - python3-jinja2
-    tumbleweed:
-      - python3
-      - python3-devel
-      - python3-pip
-      - python3-virtualenv
-      - python3-jsonschema
-      - python3-Jinja2
-    alpine:
-      - python3
-      - python3-dev
-      - py3-pip
-      - py3-virtualenv
-      - py3-jsonschema
-      - py3-jinja2
-
-  analyzers:
-    debian:
-      - file
-      - wget
-      - clang-tools
-    fedora:
-      - file
-      - wget
-      - clang-analyzer
-    tumbleweed:
-      - file
-      - wget
-      - clang-tools
-    alpine:
-      - file
-      - wget
-      - clang-analyzer
-
-  docs:
-    debian:
-      - python3-sphinx
-      - asciidoc
-      - xmlto
-
-  coverage:
-    debian:
-      - curl
-      - gnupg
-      - pipx
-      - gcovr
-
-  musl:
-    debian:
-      - musl
-      - musl-dev
-      - musl-tools

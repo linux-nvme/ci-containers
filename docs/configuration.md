@@ -108,8 +108,9 @@ labels:
 
 ## Shared bundles
 
-`bundles.yaml` has the package lists for all projects, for example `python`,
-`docs` or `analyzers`. Move a bundle there when a second project needs it.
+`bundles.yaml` has the package lists which make sense for any project. This is
+only `kubevirt-runner`, the tools blktests-ci needs to run CI jobs in a VM. All
+others belong to the project. A project can't define a bundle with the name of a shared one.
 
 ## Distros
 
