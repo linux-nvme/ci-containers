@@ -1,0 +1,44 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+# An example for the config of a project, with everything the format has. The
+# pull requests of ci-containers build it, so it has an image for each distro,
+# kind and arch. It isn't published.
+
+version: 1
+
+images:
+  - name: "example-{distro}"
+    description: "Example CI container ({distro})"
+    bundles: [example]
+    distros: [debian]
+    tools: [samurai]
+
+  - name: "example-{distro}"
+    description: "Example CI container ({distro})"
+    bundles: [example]
+    distros: [fedora, tumbleweed, alpine]
+
+  - name: "example-{distro}-cross-{arch}"
+    kind: cross
+    description: "Example cross build container ({distro}, {arch})"
+    bundles: [example]
+    foreign_packages: [zlib1g-dev]
+    distros: [ubuntu]
+    arches: [armhf, ppc64le, s390x, i386]
+
+  - name: "example-{distro}-containerdisk"
+    kind: containerdisk
+    description: "Example KubeVirt containerDisk ({distro})"
+    bundles: [example, kubevirt-runner]
+    distros: [debian, fedora, tumbleweed]
+
+  # The released VM image as is.
+  - name: "example-{distro}-containerdisk"
+    kind: containerdisk
+    description: "Example KubeVirt containerDisk ({distro})"
+    distros: [freebsd]

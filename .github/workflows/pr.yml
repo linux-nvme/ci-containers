@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'config/**'
+      - 'examples/**'
       - generate
       - 'src/**'
       - 'scripts/**'
@@ -29,6 +30,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # It has an image for each distro, kind and arch.
+  example:
+    name: Example
+    uses: ./.github/workflows/images.yml
+    with:
+      config: examples/projects
+      publish: false
+
   images:
     name: Images
     uses: ./.github/workflows/images.yml
