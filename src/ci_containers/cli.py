@@ -6,7 +6,7 @@
 """
 ci-containers build tool.
 
-Renders the Dockerfiles from config/ and templates/ and builds the images.
+Renders the Dockerfiles from config/ and builds the images.
 What to build is only in config/, see README.md. This script knows the kinds
 of images, but nothing about the projects:
 
@@ -26,13 +26,11 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import build, workflows
-from .config import Config, Image, Kind, load_config
+from .config import CONFIG_DIR, Config, Image, Kind, load_config
 from .errors import Error
 
-# The checkout, with config/, templates/ and scripts/. All paths are relative
-# to it.
+# The checkout, with config/ and scripts/. All paths are relative to it.
 ROOT = Path(__file__).resolve().parents[2]
-CONFIG_DIR = Path("config")
 
 type Command = Callable[[Config, argparse.Namespace], None]
 

@@ -3,7 +3,7 @@
 <!-- Author: Daniel Wagner <wagi@monom.org> -->
 # Building locally
 
-`generate` renders the Dockerfiles from `config/` and `templates/` and builds
+`generate` renders the Dockerfiles from `config/` and builds
 the images. It needs Python 3 with PyYAML and Jinja2:
 
 - Debian, Ubuntu: `apt install python3-yaml python3-jinja2`

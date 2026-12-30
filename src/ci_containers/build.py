@@ -13,9 +13,9 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
-from .config import Config, Image, Kind, Tool
+from .config import CONFIG_DIR, Config, Image, Kind, Tool
 
-TEMPLATE_DIR = Path("templates")
+TEMPLATE_DIR = CONFIG_DIR / "templates"
 BIN_DIR = Path("bin")
 
 
