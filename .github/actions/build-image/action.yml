@@ -64,3 +64,5 @@ runs:
         push: ${{ inputs.publish }}
         provenance: false
         tags: ${{ inputs.tags }}
+        # The other labels are in the Dockerfile, but this one is only known here.
+        labels: org.opencontainers.image.revision=${{ github.sha }}

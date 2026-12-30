@@ -96,7 +96,8 @@ under its own account this way.
 
 All images have a title and a description. The labels
 `org.opencontainers.image.source`, `url` and `vendor` have the GitHub repository
-and its owner. `labels` replaces them or adds others:
+and its owner. A published image also has the commit it was built from, in
+`org.opencontainers.image.revision`. `labels` replaces them or adds others:
 
 ```yaml
 labels:
