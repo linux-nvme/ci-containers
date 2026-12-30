@@ -10,15 +10,27 @@ set -euo pipefail
 BUILDDIR="$(pwd)/.build"
 CC=${CC:-"gcc"}
 
+# The sources are pinned to a commit, so it is known what is in the images. Change
+# the commit for an update.
+
 # Don't DOS upstream repo
 #muon_repo=https://git.sr.ht/~lattis/muon
-#muon_branch=master
 muon_repo=https://github.com/igaw/muon.git
-muon_branch=master
+muon_commit=be891e13d6ca9866fc28c77c1e3650f45896ab15
+samurai_repo=https://github.com/michaelforney/samurai.git
+samurai_commit=b37524dbb762adfd140e5c306fc4b1aa258971bf
+
+# fetch_source <repo> <commit> <directory>
+fetch_source() {
+    git init -q "$3"
+    git -C "$3" fetch -q --depth 1 "$1" "$2"
+    git -C "$3" checkout -q --detach FETCH_HEAD
+    echo "Fetched $1 $(git -C "$3" rev-parse HEAD)"
+}
 
 tools_build_samurai() {
     mkdir -p "${BUILDDIR}"/build-tools
-    git clone --depth 1 https://github.com/michaelforney/samurai.git \
+    fetch_source "${samurai_repo}" "${samurai_commit}" \
         "${BUILDDIR}/build-tools/samurai"
     pushd "${BUILDDIR}/build-tools/samurai"
 
@@ -32,7 +44,7 @@ tools_build_samurai() {
 
 tools_build_muon() {
     mkdir -p "${BUILDDIR}"/build-tools
-    git clone --depth 1 --branch "${muon_branch}" "${muon_repo}" \
+    fetch_source "${muon_repo}" "${muon_commit}" \
         "${BUILDDIR}/build-tools/muon"
     pushd "${BUILDDIR}/build-tools/muon"
 
