@@ -60,7 +60,7 @@ VM disk the qcow2 file. It isn't checked in.
 ## Images with a tool
 
 For an image with a [tool](configuration.md#tools), such as `debian`, `build`
-first builds the image for the tool, runs the build script in it and copies the
+first builds the staging image, runs the build script in it and copies the
 binaries to `bin/`. To use what is already there:
 
 ```

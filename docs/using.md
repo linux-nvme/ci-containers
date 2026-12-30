@@ -18,12 +18,9 @@ A change, for example a new package, is first only in `next`. It gets into
 `latest` with the next [release](workflows.md#release).
 
 ```{warning}
-Don't rely on the tag of a release. For most images the [weekly
+Don't rely on the tag of a release. The [weekly
 cleanup](workflows.md#cleanup) deletes the versions of old releases.
 ```
-
-The images for building tools, such as `debian.staging`, are internal. They
-have the tags `next` and `main`.
 
 ## In a GitHub workflow
 

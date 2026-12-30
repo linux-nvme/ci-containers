@@ -11,6 +11,8 @@ find it there, build its images and publish them.
 For a project `myproject`, create `config/projects/myproject.yaml`:
 
 ```yaml
+version: 1
+
 images:
   - name: "myproject-{distro}"
     description: "myproject CI container ({distro})"
@@ -29,13 +31,22 @@ bundles:
       - openssl-devel
 ```
 
-This defines two images, `myproject-debian` and `myproject-fedora`. Each gets
+`version` is the version of the [format](configuration.md#version). This defines
+two images, `myproject-debian` and `myproject-fedora`. Each gets
 the packages of two bundles: `myproject`, defined here, and `python`, which is
 [shared by all projects](configuration.md#shared-bundles). A bundle needs a
 package list for each distro it is used with.
 
-Start the names of the images with the name of the project. They share one
-registry, and a name can only be used once.
+Name the images `<project>-<distro>`, with the type at the end if there is one:
+
+| Image | Name |
+|---|---|
+| Container | `myproject-debian` |
+| VM disk | `myproject-fedora-containerdisk` |
+| Cross container | `myproject-ubuntu-cross-armhf` |
+
+All images share one registry, so a name can only be used once. The images of
+nvme-cli, such as `debian`, are older than this rule.
 
 ## 2. Check it
 
@@ -66,7 +77,7 @@ After the merge the images are published with the tag `next`, and with the next
 ## Large projects
 
 Instead of a file, a project can be a directory with several files. They are
-merged, and the names of the files don't matter. nvme-cli keeps its package
+merged, and the names of the files don't matter. Each has its own `version`. nvme-cli keeps its package
 lists separate this way:
 
 ```
@@ -80,6 +91,8 @@ config/projects/nvme-cli/
 Use more than one entry with the same `name`, each with its own distros:
 
 ```yaml
+version: 1
+
 images:
   - name: "myproject-{distro}"
     description: "myproject CI container ({distro})"
@@ -97,6 +110,8 @@ images:
 With `kind: containerdisk` the packages are installed into a VM image:
 
 ```yaml
+version: 1
+
 images:
   - name: "myproject-{distro}-containerdisk"
     kind: containerdisk
@@ -112,6 +127,8 @@ The bundle `kubevirt-runner` has the tools for running CI jobs in the VM.
 With `kind: cross` there is one image for each architecture:
 
 ```yaml
+version: 1
+
 images:
   - name: "myproject-{distro}-cross-{arch}"
     kind: cross

@@ -5,12 +5,14 @@
 #
 # Author: Daniel Wagner <wagi@monom.org>
 
+version: 1
+
 images:
   - name: "{distro}"
     description: "Linux NVMe CI build container ({distro})"
     bundles: [nvme, muon-dep, musl, coverage, analyzers, docs, python]
     distros: [debian]
-    tool: muon
+    tools: [muon]
 
   - name: "{distro}"
     description: "Linux NVMe CI build container ({distro})"

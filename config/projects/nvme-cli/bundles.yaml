@@ -5,6 +5,8 @@
 #
 # Author: Daniel Wagner <wagi@monom.org>
 
+version: 1
+
 bundles:
   nvme:
     debian:

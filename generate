@@ -21,6 +21,7 @@ Run `./generate <subcommand> --help` for the options of each subcommand.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -35,12 +36,24 @@ TEMPLATE_DIR = Path("templates")
 BUILD_DIR = Path("build")
 
 # Keys of an image in the config, for all kinds and for each kind.
-IMAGE_KEYS = {"name", "kind", "description", "bundles", "distros",
-              "release_tags", "cleanup"}
+IMAGE_KEYS = {"name", "kind", "description", "bundles", "distros"}
 KIND_KEYS = {
-    "container": {"tool"},
+    "container": {"tools"},
     "cross": {"arches", "foreign_packages"},
     "containerdisk": set(),
+}
+
+# Version of the format of the project config. Optional keys can be added,
+# everything else needs a new version.
+FORMAT_VERSION = 1
+PROJECT_KEYS = {"version", "images", "bundles", "tools", "registry", "labels"}
+TOOL_KEYS = {"bundles", "script", "binaries"}
+
+# Defaults of a project, `url` and the labels come from the GitHub repository.
+REGISTRY = {
+    "tags": ["next"],
+    "release_tags": ["{version}", "latest"],
+    "cleanup_after": "1w",
 }
 
 
@@ -63,12 +76,14 @@ class Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def load_files(files, allowed):
+def load_files(files, allowed, version=None):
     """Load and merge YAML files. Lists are joined, keys must be unique."""
     merged = {}
     for path in files:
         with open(path) as f:
             data = yaml.load(f, Loader) or {}
+        if version and data.pop("version", None) != version:
+            die(f"{path}: needs 'version: {version}'")
         for key, value in data.items():
             if key not in allowed:
                 die(f"{path}: unknown key '{key}'")
@@ -84,6 +99,22 @@ def load_files(files, allowed):
     return merged
 
 
+def github_repository():
+    """The GitHub repository, <owner>/<name>."""
+    if os.environ.get("GITHUB_REPOSITORY"):
+        return os.environ["GITHUB_REPOSITORY"]
+    try:
+        remote = subprocess.run(["git", "remote", "get-url", "origin"], text=True,
+                                capture_output=True).stdout.strip()
+    except FileNotFoundError:
+        remote = ""
+    m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(\.git)?/?$", remote)
+    if not m:
+        die("can't tell the GitHub repository from the git remote 'origin', "
+            "set GITHUB_REPOSITORY=<owner>/<name>")
+    return m[1]
+
+
 @dataclass
 class Image:
     """One image to build, everything from the config resolved."""
@@ -97,9 +128,9 @@ class Image:
     arch: str = ""
     cross: dict = field(default_factory=dict)
     vm_image: dict = field(default_factory=dict)
-    tool: str = ""
-    release_tags: list = field(default_factory=list)
-    cleanup: bool = True
+    tools: list = field(default_factory=list)
+    # The image for building a tool, it isn't published.
+    staging: bool = False
 
     @property
     def build_dir(self):
@@ -126,14 +157,12 @@ class Image:
 class Config:
     def __init__(self):
         common = load_files(sorted(CONFIG_DIR.glob("*.yaml")),
-                            {"registry", "labels", "distros", "bundles"})
-        self.registry = common["registry"]
-        self.labels = common["labels"]
+                            {"distros", "bundles"})
         self.distros = common["distros"]
         self.bundles = common["bundles"]
-        self.tools = {}
         self.images = []
-        self.projects = []
+        # The settings of each project: registry, labels and tools.
+        self.projects = {}
 
         # A project is either a file or a directory with files.
         for path in sorted((CONFIG_DIR / "projects").iterdir()):
@@ -144,19 +173,57 @@ class Config:
     def _load_project(self, project, files):
         if project in self.projects:
             die(f"{project}: both a file and a directory")
-        self.projects.append(project)
-
-        data = load_files(files, {"images", "bundles", "tools"})
+        data = load_files(files, PROJECT_KEYS, FORMAT_VERSION)
         bundles = data.get("bundles", {})
-        for kind, new, known in (("bundle", bundles, self.bundles),
-                                 ("tool", data.get("tools", {}), self.tools)):
-            for name in new:
-                if name in known:
-                    die(f"{project}: {kind} '{name}' already defined")
-        self.tools.update(data.get("tools", {}))
+        for name in bundles:
+            if name in self.bundles:
+                die(f"{project}: bundle '{name}' already defined")
+        bundles = {**self.bundles, **bundles}
+
+        registry = data.get("registry", {})
+        for key in registry:
+            if key not in REGISTRY and key != "url":
+                die(f"{project}: unknown key '{key}' in registry")
+        repository = github_repository()
+        owner = repository.split("/")[0]
+        source = f"https://github.com/{repository}"
+        tools = data.get("tools", {})
+        for name, tool in tools.items():
+            if set(tool) != TOOL_KEYS:
+                die(f"{project}: tool '{name}' needs the keys "
+                    f"{', '.join(sorted(TOOL_KEYS))}")
+        self.projects[project] = {
+            "registry": {"url": f"ghcr.io/{owner.lower()}", **REGISTRY, **registry},
+            "labels": {"org.opencontainers.image.source": source,
+                       "org.opencontainers.image.url": source,
+                       "org.opencontainers.image.vendor": owner,
+                       **data.get("labels", {})},
+            "tools": tools,
+        }
 
         for spec in data.get("images", []):
-            self._add_images(project, spec, {**self.bundles, **bundles})
+            self._add_images(project, spec, bundles)
+        self._add_staging(project, bundles)
+
+    def _add_staging(self, project, bundles):
+        """Add the images for building the tools the images of a project need."""
+        tools = self.projects[project]["tools"]
+        needed = {}
+        for image in self.images:
+            if image.project != project:
+                continue
+            for tool in image.tools:
+                if tool not in tools:
+                    die(f"{project}: image '{image.name}': unknown tool '{tool}'")
+                needed[tool, image.distro] = True
+        for tool, distro in needed:
+            spec = {"name": staging_name(tool, distro),
+                    "description": f"Staging container to build {tool} ({distro})",
+                    "bundles": tools[tool]["bundles"]}
+            image = self._image(f"{project}: tool '{tool}'", project, "container",
+                                spec, bundles, distro, "")
+            image.staging = True
+            self.images.append(image)
 
     def _add_images(self, project, spec, bundles):
         where = f"{project}: image '{spec.get('name')}'"
@@ -213,30 +280,33 @@ class Config:
         return Image(project=project, kind=kind, distro=distro, arch=arch,
                      name=name, description=description, packages=packages,
                      base_image=base.get(base_key, ""), cross=cross,
-                     vm_image=vm_image, tool=spec.get("tool", ""),
-                     release_tags=spec.get("release_tags",
-                                           self.registry["release_tags"]),
-                     cleanup=spec.get("cleanup", True))
+                     vm_image=vm_image, tools=spec.get("tools", []))
 
     def _check(self):
         names = [i.name for i in self.images]
         for image in self.images:
             if names.count(image.name) > 1:
                 die(f"image '{image.name}' is defined more than once")
-            if image.tool:
-                if image.tool not in self.tools:
-                    die(f"image '{image.name}': unknown tool '{image.tool}'")
-                builder = self.tool_image(image.tool, image.distro)
-                if builder not in names:
-                    die(f"image '{image.name}': no image '{builder}' "
-                        f"to build '{image.tool}'")
+            binaries = self.binaries(image)
+            if len(set(binaries)) != len(binaries):
+                die(f"image '{image.name}': two tools have the same binary")
 
-    def tool_image(self, tool, distro):
-        """Name of the image which builds the tool for `distro`."""
-        return self.tools[tool]["image"].format(distro=distro)
+    def binaries(self, image):
+        tools = self.projects[image.project]["tools"]
+        return [b for t in image.tools for b in tools[t]["binaries"]]
 
-    def url(self, name):
-        return f"{self.registry['url']}/{name}"
+    def staging_images(self, image):
+        """The tools of an image and the images to build them in."""
+        for tool in image.tools:
+            name = staging_name(tool, image.distro)
+            yield tool, next(i for i in self.images if i.name == name)
+
+    def url(self, image):
+        return f"{self.projects[image.project]['registry']['url']}/{image.name}"
+
+
+def staging_name(tool, distro):
+    return f"{tool}-{distro}-staging"
 
 
 # ----------------------------------------------------------------------
@@ -262,9 +332,9 @@ def render(config, image):
     }[image.kind]
     env = Environment(loader=FileSystemLoader(TEMPLATE_DIR), trim_blocks=True,
                       lstrip_blocks=True, undefined=StrictUndefined)
-    binaries = config.tools[image.tool]["binaries"] if image.tool else []
     text = env.get_template(template).render(
-        image=image, labels=config.labels, binaries=binaries)
+        image=image, labels=config.projects[image.project]["labels"],
+        binaries=config.binaries(image))
 
     image.build_dir.mkdir(parents=True, exist_ok=True)
     image.dockerfile.write_text(text)
@@ -288,25 +358,24 @@ def prepare(config, image, docker):
 
 
 def build_container(config, image, docker, build_tools=True):
-    """Build the image, and by default the tool it needs."""
-    if image.tool and build_tools:
-        build_tool(config, image.tool, image.distro, docker)
+    """Build the image, and by default the tools it needs."""
+    if build_tools:
+        for tool, staging in config.staging_images(image):
+            build_tool(config, tool, staging, docker)
     prepare(config, image, docker)
     run([*docker.split(), "build", "-f", image.dockerfile,
          "-t", image.local_tag, image.context])
 
 
-def build_tool(config, name, distro, docker, build_image=True):
-    """Build the tool in its own image and copy it to bin/."""
-    tool = config.tools[name]
-    name = config.tool_image(name, distro)
-    builder = next(i for i in config.images if i.name == name)
+def build_tool(config, name, staging, docker, build_image=True):
+    """Build the tool in its staging image and copy it to bin/."""
+    tool = config.projects[staging.project]["tools"][name]
     if build_image:
-        build_container(config, builder, docker)
+        build_container(config, staging, docker)
 
     docker = docker.split()
     script = Path(tool["script"])
-    cmd = [*docker, "create", "-w", "/build", builder.local_tag,
+    cmd = [*docker, "create", "-w", "/build", staging.local_tag,
            f"/build/{script.name}"]
     print(f"+ {' '.join(cmd)}", flush=True)
     try:
@@ -329,9 +398,11 @@ def build_tool(config, name, distro, docker, build_image=True):
 # ----------------------------------------------------------------------
 
 def select(config, args):
+    # The staging images are built together with the tools.
     images = [i for i in config.images
-              if all(getattr(args, key) in (None, getattr(i, key))
-                     for key in ("project", "kind", "distro", "arch", "name"))]
+              if (args.name or not i.staging)
+              and all(getattr(args, key) in (None, getattr(i, key))
+                      for key in ("project", "kind", "distro", "arch", "name"))]
     if not images:
         die("no image matches the given options")
     return images
@@ -361,51 +432,63 @@ def cmd_build(config, args):
 
 
 def cmd_tool(config, args):
-    if not any((i.tool, i.distro) == (args.tool, args.distro)
-               for i in config.images):
-        die(f"no image uses '{args.tool}' for distro '{args.distro}'")
-    build_tool(config, args.tool, args.distro, args.docker, not args.no_image)
+    for image in config.images:
+        for tool, staging in config.staging_images(image):
+            if (tool, staging.distro) == (args.tool, args.distro):
+                build_tool(config, tool, staging, args.docker, not args.no_image)
+                return
+    die(f"no image uses '{args.tool}' for distro '{args.distro}'")
 
 
 def cmd_matrix(config, args):
-    """The jobs of the workflows. The tools are built between the images."""
-    tools = {(i.tool, i.distro): config.tool_image(i.tool, i.distro)
-             for i in config.images if i.tool}
-    matrix = {"tool_images": [], "images": [], "images_with_tool": [],
+    """The jobs of the workflows. The tools are built before the images."""
+    matrix = {"staging": [], "tools": [], "images": [], "images_with_tools": [],
               "containerdisks": []}
+    tools = {}
     for i in config.images:
-        tags = config.registry["tags"] + (i.release_tags if args.version else [])
+        job = {"name": i.name, "distro": i.distro, "local_tag": i.local_tag}
+        tools |= {staging.name: {"tool": tool, "distro": i.distro,
+                                 "staging": staging.name}
+                  for tool, staging in config.staging_images(i)}
+        if i.staging:
+            matrix["staging"].append(job)
+            continue
+
+        registry = config.projects[i.project]["registry"]
+        tags = registry["tags"] + (registry["release_tags"] if args.version else [])
         if i.kind == "containerdisk":
             stage = "containerdisks"
-        elif i.name in tools.values():
-            stage = "tool_images"
         else:
-            stage = "images_with_tool" if i.tool else "images"
+            stage = "images_with_tools" if i.tools else "images"
         matrix[stage].append({
-            "name": i.name,
-            "distro": i.distro,
-            "tool": i.tool,
+            **job,
             "context": str(i.context),
             "dockerfile": str(i.dockerfile),
-            "local_tag": i.local_tag,
             # The disk is built by installing packages into another one.
             "guestfs": i.kind == "containerdisk" and not i.vm_image,
-            "tags": "\n".join(f"{config.url(i.name)}:{t.format(version=args.version)}"
+            "tags": "\n".join(f"{config.url(i)}:{t.format(version=args.version)}"
                               for t in tags),
         })
-    matrix["tools"] = [
-        {"name": name, "tool": tool, "distro": distro, "script": config.tools[tool]["script"],
-         "image": f"{config.url(name)}:{config.registry['tags'][0]}"}
-        for (tool, distro), name in tools.items()]
+    matrix["tools"] = list(tools.values())
     print(json.dumps({stage: {"include": jobs} for stage, jobs in matrix.items()}))
 
 
 def cmd_cleanup(config, args):
-    cleanup = config.registry["cleanup"]
-    print(f"account={config.registry['account']}")
-    print(f"image-names={' '.join(i.name for i in config.images if i.cleanup)}")
-    print(f"image-tags={' '.join('!' + t for t in cleanup['keep_tags'])}")
-    print(f"cut-off={cleanup['cut_off']}")
+    """The jobs of the cleanup workflow, one for each project."""
+    jobs = []
+    for project, settings in config.projects.items():
+        registry = settings["registry"]
+        keep = [t for t in registry["tags"] + registry["release_tags"]
+                if "{version}" not in t]
+        jobs.append({
+            "project": project,
+            "account": registry["url"].split("/")[1],
+            "image_names": " ".join(i.name for i in config.images
+                                    if i.project == project and not i.staging),
+            "image_tags": " ".join(f"!{t}" for t in keep),
+            "cut_off": registry["cleanup_after"],
+        })
+    print(json.dumps({"include": jobs}))
 
 
 # ----------------------------------------------------------------------
@@ -420,7 +503,7 @@ def build_parser(config):
 
     selection = argparse.ArgumentParser(add_help=False)
     group = selection.add_argument_group("selection (default: all images)")
-    group.add_argument("--project", choices=config.projects)
+    group.add_argument("--project", choices=list(config.projects))
     group.add_argument("--kind", choices=list(KIND_KEYS))
     group.add_argument("--distro", choices=list(config.distros))
     group.add_argument("--arch", choices=sorted({i.arch for i in config.images if i.arch}))
@@ -444,17 +527,16 @@ def build_parser(config):
             "--arch or --name only those of kind container.", [selection, docker])
     p.add_argument("--no-tools", action="store_true",
                    help="Don't build the tools, use those in bin/")
-    p = add("tool", cmd_tool, "Build a tool in its image and copy it to bin/.",
+    p = add("tool", cmd_tool, "Build a tool in its staging image and copy it to bin/.",
             [docker])
     p.add_argument("--no-image", action="store_true",
-                   help="Don't build the image for building the tool, use the "
-                        "local one")
-    p.add_argument("tool", choices=list(config.tools))
+                   help="Don't build the staging image, use the local one")
+    p.add_argument("tool")
     p.add_argument("distro", choices=list(config.distros))
     p = add("matrix", cmd_matrix, "Print the GitHub Actions job matrices as JSON.")
     p.add_argument("--version", default="",
                    help="Version of the release, for the tags of the images")
-    add("cleanup", cmd_cleanup, "Print the inputs of the GHCR cleanup action.")
+    add("cleanup", cmd_cleanup, "Print the job matrix of the cleanup workflow as JSON.")
     return parser
 
 

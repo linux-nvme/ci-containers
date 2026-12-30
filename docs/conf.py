@@ -67,11 +67,12 @@ def image_list():
     config = load_config()
     out = []
     for name in config.projects:
-        images = [i for i in config.images if i.project == name]
+        images = [i for i in config.images
+                  if i.project == name and not i.staging]
         if not images:
             continue
         out += [f'## {name}', '', '| Image | Kind | Description |', '|---|---|---|']
-        out += [f'| `{config.url(i.name)}` | {i.kind} | {i.description} |'
+        out += [f'| `{config.url(i)}` | {i.kind} | {i.description} |'
                 for i in images]
         out.append('')
         for i in images:
@@ -82,8 +83,8 @@ def image_list():
                 continue
             out += [f'Based on `{i.base_image}`, with these packages:', '',
                     ', '.join(f'`{p}`' for p in i.packages), '']
-            if i.tool:
-                binaries = ', '.join(f'`{b}`' for b in config.tools[i.tool]['binaries'])
+            if i.tools:
+                binaries = ', '.join(f'`{b}`' for b in config.binaries(i))
                 out += [f'Also contains {binaries}, built from source.', '']
     return '\n'.join(out)
 

@@ -8,7 +8,6 @@ workflows only follow it, they know nothing about the projects.
 
 ```
 config/
-  registry.yaml       where to publish, tags, cleanup, labels
   distros.yaml        base images, VM images and cross toolchains
   bundles.yaml        package lists for all projects
   projects/
@@ -20,7 +19,20 @@ config/
 
 ## Projects
 
-A project has up to three keys: `images`, `bundles` and `tools`.
+| Key | Needed | |
+|---|---|---|
+| [`version`](#version) | yes | Version of the format |
+| [`images`](#images) | | The images to build |
+| [`bundles`](#bundles) | | Package lists |
+| [`tools`](#tools) | | Programs to build from source |
+| [`registry`](#registry) | | Where to publish, tags and cleanup |
+| [`labels`](#labels) | | Labels of the images |
+
+### version
+
+The version of the format, currently 1. It is needed in each file. New optional
+keys can be added to a version. A change which breaks existing files gets a new
+version.
 
 ### images
 
@@ -34,11 +46,9 @@ for `cross` for each arch.
 | `distros` | yes | Distros from `distros.yaml` |
 | `kind` | | `container` (default), `cross` or `containerdisk` |
 | `bundles` | | Package lists, from the project or shared ones |
-| `tool` | | Install a [tool](#tools) (only `container`) |
+| `tools` | | Install these [tools](#tools) (only `container`) |
 | `arches` | for `cross` | Architectures from `distros.yaml` (only `cross`) |
 | `foreign_packages` | | Packages for the target architecture (only `cross`) |
-| `release_tags` | | Tags of a release, instead of those in `registry.yaml` |
-| `cleanup` | | `false`: never delete old versions from the registry |
 
 ### bundles
 
@@ -47,27 +57,48 @@ image. The bundles of a project can't be used by other projects.
 
 ### tools
 
-A tool is a program which is built from source and then copied into other
-images. It is built inside an image of its own:
+A tool is a program which is built from source and then copied into the images
+of the project. It is built in a staging image, which has the packages of its
+bundles and isn't published:
 
 ```yaml
-images:
-  - name: "{distro}.staging"
-    description: "Staging container to build the muon and samurai tools ({distro})"
-    bundles: [muon]
-    distros: [debian]
-    release_tags: [main]
-
 tools:
   muon:
-    image: "{distro}.staging"
+    bundles: [muon]
     script: scripts/build-muon.sh
     binaries: [samu, muon]
 ```
 
-`script` runs in the image and has to leave the `binaries` in the directory
-`bin/`. An image of any project gets them in `/usr/bin` with `tool: muon`. The
-tool needs an image for each distro it is used with.
+`script` runs in the staging image and has to leave the `binaries` in the
+directory `bin/`. An image with `tools: [muon]` gets them in `/usr/bin`. All
+three keys are needed, and the bundles need a list for each distro the tool is
+used with.
+
+### registry
+
+The defaults fit for a repository on GitHub, so normally nothing is needed here:
+
+| Key | Default | |
+|---|---|---|
+| `url` | `ghcr.io/<owner>` | Where to publish. The workflows can only log in to `ghcr.io` |
+| `tags` | `[next]` | Tags of each build |
+| `release_tags` | `["{version}", latest]` | Additional tags of a release |
+| `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a version |
+
+`<owner>` is the owner of the GitHub repository. It comes from the variable
+`GITHUB_REPOSITORY` or the git remote `origin`. A fork publishes its images
+under its own account this way.
+
+### labels
+
+All images have a title and a description. The labels
+`org.opencontainers.image.source`, `url` and `vendor` have the GitHub repository
+and its owner. `labels` replaces them or adds others:
+
+```yaml
+labels:
+  org.opencontainers.image.vendor: "My project"
+```
 
 ## Shared bundles
 
@@ -97,11 +128,3 @@ A new distro needs an entry in `distros.yaml`, and depending on the kind:
 - `cross`: a template, `templates/Dockerfile.<distro>-cross.j2`.
 - `containerdisk`: the commands to install packages, in
   `scripts/build-containerdisk.sh`. Not needed for a `vm_image`.
-
-## Registry
-
-`registry.yaml` has the address of the registry, the tags, the rules for the
-[cleanup](workflows.md#cleanup) and the labels of the images.
-
-To publish the images of a fork, change `account`, `url` and the labels. The
-workflows can only log in to `ghcr.io`.
