@@ -304,7 +304,7 @@ def load_config(projects_dir: Path, shared_dir: Path = SHARED_DIR) -> Config:
             raise Error(f"{shared_dir}: no file has '{key}'")
     distros = common["distros"]
     if not projects_dir.is_dir():
-        raise Error(f"{projects_dir}: no such directory")
+        raise Error(f"{projects_dir}: no such directory, set it with --config")
     repository = github_repository(projects_dir)
     projects: dict[str, Project] = {}
     images: list[Image] = []

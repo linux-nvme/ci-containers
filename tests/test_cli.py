@@ -239,7 +239,24 @@ def test_other_config(
 
 def test_missing_config(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["--config", "nope", "list"]) == 1
-    assert capsys.readouterr().err == "error: nope: no such directory\n"
+    assert (
+        capsys.readouterr().err
+        == "error: nope: no such directory, set it with --config\n"
+    )
+
+
+@pytest.mark.parametrize("args", [["--help"], ["build", "-h"]])
+def test_help_without_projects(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as e:
+        cli.main(args)
+    assert e.value.code == 0
+    assert "usage:" in capsys.readouterr().out
 
 
 def test_launcher(tmp_path: Path) -> None:

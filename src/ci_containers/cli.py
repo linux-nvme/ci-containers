@@ -211,8 +211,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run the tool and return its exit code."""
     try:
         # The options depend on the config, so it is needed before all others.
-        config_dir = _config_option().parse_known_args(argv)[0].config
-        config = load_config(config_dir, SHARED_DIR)
+        options, others = _config_option().parse_known_args(argv)
+        if {"-h", "--help"} & set(others) and not options.config.is_dir():
+            # The help is also there without projects.
+            config = Config(distros={}, projects={}, images=[])
+        else:
+            config = load_config(options.config, SHARED_DIR)
         args = build_parser(config).parse_args(argv)
         args.func(config, args)
     except subprocess.CalledProcessError as e:
