@@ -19,7 +19,6 @@ on:
       - 'docs/conf.py'
       # The tests load the config and render all Dockerfiles.
       - 'config/**'
-      - 'templates/**'
       - .github/workflows/python.yml
 
 permissions:

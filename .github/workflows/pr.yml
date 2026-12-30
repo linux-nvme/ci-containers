@@ -16,7 +16,6 @@ on:
       - 'config/**'
       - generate
       - 'src/**'
-      - 'templates/**'
       - 'scripts/**'
       - '.github/actions/**'
       - .github/workflows/pr.yml

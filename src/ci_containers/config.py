@@ -19,6 +19,7 @@ import yaml
 
 from .errors import Error
 
+CONFIG_DIR = Path("config")
 BUILD_DIR = Path("build")
 
 # Version of the format of the project config. Optional keys can be added,

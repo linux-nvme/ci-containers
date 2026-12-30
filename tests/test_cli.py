@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 
 from ci_containers import build, cli
-from ci_containers.config import Image, load_config
+from ci_containers.config import CONFIG_DIR, Image, load_config
 
-CONFIG = load_config(cli.ROOT / cli.CONFIG_DIR)
+CONFIG = load_config(cli.ROOT / CONFIG_DIR)
 
 
 @pytest.fixture(autouse=True)

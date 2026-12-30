@@ -10,6 +10,7 @@ workflows only follow it, they know nothing about the projects.
 config/
   distros.yaml        base images, VM images and cross toolchains
   bundles.yaml        package lists for all projects
+  templates/          the Dockerfile of each distro
   projects/
     nvmetcli.yaml     a project: its images and package lists
     nvme-cli/*.yaml   the same, split into several files
@@ -123,8 +124,8 @@ explicit change. Tumbleweed is a rolling release and always the latest.
 
 A new distro needs an entry in `distros.yaml`, and depending on the kind:
 
-- `container`: a template, `templates/Dockerfile.<distro>.j2`. Start with the
-  one of a distro with the same package manager.
-- `cross`: a template, `templates/Dockerfile.<distro>-cross.j2`.
+- `container`: a template, `config/templates/Dockerfile.<distro>.j2`. Start with
+  the one of a distro with the same package manager.
+- `cross`: a template, `config/templates/Dockerfile.<distro>-cross.j2`.
 - `containerdisk`: the commands to install packages, in
   `scripts/build-containerdisk.sh`. Not needed for a `vm_image`.
