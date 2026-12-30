@@ -1,0 +1,103 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+name: "PR build"
+
+# Build the images without publishing them, so e.g. a wrong package name is
+# caught before the merge. The containerDisks are only rendered, not built.
+
+on:
+  pull_request:
+    paths:
+      - ci-containers.yaml
+      - generate
+      - 'templates/**'
+      - '.github/actions/**'
+      - .github/workflows/pr.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    name: Render all Dockerfiles
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Install generate dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: python3-yaml python3-jinja2
+
+      - name: Render
+        run: ./generate generate
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - staging
+          - main
+          - nvmetcli
+        distro:
+          - debian
+          - fedora
+          - tumbleweed
+          - alpine
+        exclude:
+          - target: nvmetcli
+            distro: alpine
+    name: Build ${{ matrix.target }} (${{ matrix.distro }})
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Install generate dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: python3-yaml python3-jinja2
+
+      # smoke uses dummy muon/samu binaries, the real ones are built inside
+      # the published staging images.
+      - name: Build main image
+        if: ${{ matrix.target == 'main' }}
+        run: ./generate smoke --distro ${{ matrix.distro }}
+
+      - name: Build ${{ matrix.target }} image
+        if: ${{ matrix.target != 'main' }}
+        run: ./generate build --docker docker --target ${{ matrix.target }} --distro ${{ matrix.distro }}
+
+  build_cross:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - armhf
+          - ppc64le
+          - s390x
+          - i386
+    name: Build cross (${{ matrix.arch }})
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Install generate dependencies
+        uses: ./.github/actions/apt-install
+        with:
+          packages: python3-yaml python3-jinja2
+
+      - name: Build cross image
+        run: ./generate build --docker docker --target cross --arch ${{ matrix.arch }}
