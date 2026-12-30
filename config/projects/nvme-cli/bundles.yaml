@@ -1,0 +1,99 @@
+---
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2026 Daniel Wagner
+#
+# Author: Daniel Wagner <wagi@monom.org>
+
+bundles:
+  nvme:
+    debian:
+      - clang
+      - gcc
+      - g++
+      - git
+      - meson
+      - pkg-config
+      - swig
+      - valgrind
+      - xz-utils
+      - make
+      - libjson-c-dev
+      - libssl-dev
+      - libkeyutils-dev
+      - libdbus-1-dev
+      - liburing-dev
+      - libarchive-dev
+      - libjq-dev
+    fedora:
+      - clang
+      - gcc
+      - gcc-c++
+      - git
+      - meson
+      - pkg-config
+      - swig
+      - valgrind
+      - json-c-devel
+      - openssl-devel
+      - keyutils-libs-devel
+      - dbus-devel
+      - liburing-devel
+      - libarchive-devel
+      - jq-devel
+      - redhat-rpm-config
+    tumbleweed:
+      - clang
+      - gcc
+      - gcc-c++
+      - git
+      - meson
+      - pkgconf-pkg-config
+      - swig
+      - valgrind
+      - libjson-c-devel
+      - libopenssl-devel
+      - keyutils-devel
+      - dbus-1-devel
+      - liburing-devel
+      - libarchive-devel
+      - libjq-devel
+    alpine:
+      - clang
+      - gcc
+      - git
+      - meson
+      - bash
+      - linux-headers
+      - musl-dev
+      - perl
+      - json-c-dev
+      - openssl-dev
+      - keyutils-dev
+      - dbus-dev
+      - liburing-dev
+
+  muon-dep:
+    debian:
+      - libcurl4
+      - libarchive13
+    fedora:
+      - libcurl
+      - libarchive
+    tumbleweed:
+      - libcurl4
+      - libarchive13
+    alpine:
+      - curl
+      - libarchive
+
+  # For all arches; the toolchain of each arch is in config/distros.yaml.
+  cross:
+    ubuntu:
+      - meson
+      - pkg-config
+      - ca-certificates
+      - git
+      - gcc
+      - libc6-dev
+      - xz-utils

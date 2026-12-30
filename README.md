@@ -3,44 +3,85 @@
 <!-- Author: Daniel Wagner <dwagner@suse.de> -->
 
 # ci-containers
-The Linux NVMe tooling pre-build containers for continuous integration
+Pre-built containers and VM disks for continuous integration, published at
+`ghcr.io/linux-nvme`. They are made for the Linux NVMe tooling, but any project
+can add its own.
+
+## Configuration
+
+Everything which is specific to a project or a distro is in `config/`. The
+`generate` script and the GitHub workflows only follow it.
+
+```
+config/
+  registry.yaml       where to publish, tags, labels
+  distros.yaml        base images, VM images and cross toolchains
+  bundles.yaml        package lists for all projects
+  projects/
+    nvmetcli.yaml     a project: its images and package lists
+    nvme-cli/*.yaml   the same, split into several files
+```
+
+### Add a project
+
+Add `config/projects/<project>.yaml`:
+
+```yaml
+images:
+  - name: "myproject-{distro}"
+    description: "myproject CI container ({distro})"
+    bundles: [myproject, python]
+    distros: [debian, fedora]
+
+bundles:
+  myproject:
+    debian: [gcc, libfoo-dev]
+    fedora: [gcc, libfoo-devel]
+```
+
+This is all, the workflows build and publish the images after the merge. The
+pull request checks the config and builds the containers.
+
+An image has these keys:
+
+| Key | |
+|---|---|
+| `name` | Name in the registry, `{distro}` and `{arch}` are replaced |
+| `kind` | `container` (default), `cross` or `containerdisk` |
+| `description` | For the image label |
+| `bundles` | Package lists, from the project or `config/bundles.yaml` |
+| `distros` | One image for each, see `config/distros.yaml` |
+| `tool` | Copy a tool built by another project, e.g. `muon` (only `container`) |
+| `arches` | One image for each (only `cross`) |
+| `foreign_packages` | Packages to install for the arch (only `cross`) |
+| `release_tags` | Instead of those in `config/registry.yaml` |
+
+A `containerdisk` is a VM disk for [KubeVirt](https://kubevirt.io).
+
+A new distro needs an entry in `config/distros.yaml` and a template,
+`templates/Dockerfile.<distro>.j2`.
 
 ## Build
 
-Dockerfiles are generated from `ci-containers.yaml` + `templates/*.j2` by
-`generate`, a single script covering both generation and building:
-
 ```
-./generate generate                                    # render every Dockerfile
-./generate generate --target main --distro debian       # render just one
-./generate generate --target cross --arch s390x          # render one cross Dockerfile
-./generate build                                        # generate + docker build main/staging/nvmetcli
-./generate build --target containerdisk --variant nvmetcli --distro fedora
-./generate build --target cross --arch armhf
-./generate all                                          # generate everything, build main/staging/nvmetcli
-./generate matrix                                       # print the GitHub Actions job matrices as JSON
-./generate smoke                                        # dummy muon/samu + buildx-build every main Dockerfile
+./generate list                                 # list the images
+./generate generate                             # render every Dockerfile
+./generate build                                # build all containers
+./generate build --project nvmetcli --distro fedora
+./generate build --kind cross --arch armhf
+./generate build --name blktests-fedora-containerdisk
 ```
 
-The images to build are listed under `targets` and `cross_arches` in
-`ci-containers.yaml`. The build workflows read them through `./generate
-matrix`. Only the cleanup workflow (`registry.yml`) has its own list.
+The options to select images are the same for `list`, `generate`, `prepare` and
+`build`. Without `--kind`, `--arch` or `--name`, `build` skips the cross
+containers and the VM disks. The container command is `$DOCKER` or
+`sudo docker`, `--docker` overrides it.
 
-Run `./generate <subcommand> --help` for the full option list. `build`
-regenerates Dockerfiles before building by default (`--no-generate` to skip);
-the container command defaults to `$DOCKER` or `sudo docker` (`--docker` to
-override).
+For an image with a `tool`, `build` first builds the image for building the
+tool, e.g. `debian.staging`, runs the build script in it and copies the
+binaries to `bin/`. The template then copies them into the image. `./generate
+tool muon debian` only builds the tool, and `build --no-tools` uses what is in
+`bin/`. The workflows do these steps in separate jobs.
 
-The rendered Dockerfiles under `main/`, `staging/`, `nvmetcli/`, etc. are
-**not** checked in (see `.gitignore`) — the GitHub workflow generates each one
-right before it's built, so they can never go stale relative to
-`ci-containers.yaml`. Run `./generate generate` locally to render them into
-your working tree before building by hand.
-(`main/Dockerfile.ubuntu.{armhf,ppc64le,s390x,i386}` are the Ubuntu
-cross-compile containers, rendered from `templates/Dockerfile.ubuntu-cross.j2`
-and the `cross_arches`/`bundles.cross` entries in `ci-containers.yaml`, same
-as everything else under `main/`. `i386` is the odd one out: it builds via
-`gcc-multilib` rather than a separate cross-gcc, and needs no
-`qemu-user-static` since 32-bit x86 binaries run natively on the amd64 build
-host — it exists to keep 32-bit `long`/`time_t` truncation bugs (e.g. the
-openSUSE i586 `shr_format_ts()` bug) covered in CI.)
+The output is in `build/<image name>/` and not checked in, so it can't get
+stale. The workflows generate it right before the build.

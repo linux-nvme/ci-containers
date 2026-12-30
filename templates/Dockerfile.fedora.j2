@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Daniel Wagner, SUSE LLC
 #
 # Author: Daniel Wagner <dwagner@suse.de>
-FROM {{ base_image }}
+FROM {{ image.base_image }}
 
 ARG TARGETPLATFORM
 ENV LANG=en_US.utf8
@@ -12,14 +12,14 @@ ENV TZ=Europe/Berlin
 RUN dnf update -y && \
     dnf install -y glibc-langpack-en tzdata && \
     dnf install -y \
-{% for pkg in packages %}
+{% for pkg in image.packages %}
     {{ pkg }} \
 {% endfor %}
     && dnf clean all && \
     rm -rf /var/cache/dnf/* /tmp/* /var/tmp/*
 
-{% if "muon" in features %}
-COPY --chmod=755 bin/samu bin/muon /usr/bin
+{% if binaries %}
+COPY --chmod=755 {% for name in binaries %}bin/{{ name }} {% endfor %}/usr/bin
 {% endif %}
 
 WORKDIR /build

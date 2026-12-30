@@ -24,10 +24,10 @@ permissions:
   packages: write
   contents: write
 
+# The jobs know nothing about the projects, everything comes from config/
+# through `./generate matrix`. An image with a tool needs three steps: build
+# the image for building the tool, build the tool in it, build the image.
 jobs:
-  # ------------------------
-  # Step 1: define the matrix
-  # ------------------------
   matrix:
     runs-on: ubuntu-latest
     name: Define the matrix
@@ -42,322 +42,130 @@ jobs:
         with:
           packages: python3-yaml python3-jinja2
 
-      - name: Read the matrix from ci-containers.yaml
+      - name: Read the matrix from the config
         id: matrix
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          matrix="$(./generate matrix)"
+          matrix="$(./generate matrix --version "${VERSION}")"
           echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
 
-  # ------------------------
-  # Step 2: Build staging images
-  # ------------------------
-  build_staging:
+  images:
     runs-on: ubuntu-latest
     needs:
       - matrix
     strategy:
-      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).staging }}
-    name: Build staging container (${{ matrix.distro }})
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).images }}
+    name: Build ${{ matrix.name }}
     steps:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
 
-      - name: Get release version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "RELEASE_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-          else
-            echo "RELEASE_VERSION=" >> $GITHUB_ENV
-          fi
-
-      - name: Install generate dependencies
-        uses: ./.github/actions/apt-install
+      - name: Build and publish the image
+        uses: ./.github/actions/build-image
         with:
-          packages: python3-yaml python3-jinja2
+          name: ${{ matrix.name }}
+          context: ${{ matrix.context }}
+          dockerfile: ${{ matrix.dockerfile }}
+          tags: ${{ matrix.tags }}
+          token: ${{ github.token }}
 
-      - name: Generate staging Dockerfile
-        run: ./generate generate --target staging --distro ${{ matrix.distro }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build staging image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: staging/Dockerfile.${{ matrix.distro }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: |
-            ghcr.io/linux-nvme/${{ matrix.image }}:next
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:main', matrix.image) || '' }}
-
-  # ------------------------
-  # Step 3: Build tools using staging containers
-  # ------------------------
-  build_tools:
+  tool_images:
     runs-on: ubuntu-latest
     needs:
       - matrix
-      - build_staging
     strategy:
-      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).staging }}
-    name: Build samurai and muon (${{ matrix.distro }})
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).tool_images }}
+    name: Build ${{ matrix.name }}
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+
+      - name: Build and publish the image
+        uses: ./.github/actions/build-image
+        with:
+          name: ${{ matrix.name }}
+          context: ${{ matrix.context }}
+          dockerfile: ${{ matrix.dockerfile }}
+          tags: ${{ matrix.tags }}
+          token: ${{ github.token }}
+
+  tools:
+    runs-on: ubuntu-latest
+    needs:
+      - matrix
+      - tool_images
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).tools }}
+    name: Build ${{ matrix.tool }} (${{ matrix.distro }})
     container:
-      image: ghcr.io/linux-nvme/${{ matrix.image }}:next
+      image: ${{ matrix.image }}
     steps:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
 
-      - name: Build tools
-        run: scripts/build-muon.sh
+      - name: Build the tool
+        run: ${{ matrix.script }}
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         with:
-          name: samu-muon-${{ matrix.distro }}
+          name: tool-${{ matrix.tool }}-${{ matrix.distro }}
           path: bin
 
-  # ------------------------
-  # Step 4: Deploy final containers
-  # ------------------------
-  deploy_containers:
+  images_with_tool:
     runs-on: ubuntu-latest
     needs:
       - matrix
-      - build_tools
+      - tools
     strategy:
-      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).main }}
-    name: Deploy final containers (${{ matrix.distro }})
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).images_with_tool }}
+    name: Build ${{ matrix.name }}
     steps:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
 
-      - name: Get release version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "RELEASE_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-          else
-            echo "RELEASE_VERSION=" >> $GITHUB_ENV
-          fi
-
-      - name: Download artifacts
+      - name: Download the tool
         uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8
         with:
-          name: samu-muon-${{ matrix.distro }}
+          name: tool-${{ matrix.tool }}-${{ matrix.distro }}
           path: bin
 
-      - name: Install generate dependencies
-        uses: ./.github/actions/apt-install
+      - name: Build and publish the image
+        uses: ./.github/actions/build-image
         with:
-          packages: python3-yaml python3-jinja2
+          name: ${{ matrix.name }}
+          context: ${{ matrix.context }}
+          dockerfile: ${{ matrix.dockerfile }}
+          tags: ${{ matrix.tags }}
+          token: ${{ github.token }}
 
-      - name: Generate main Dockerfile
-        run: ./generate generate --target main --distro ${{ matrix.distro }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build final image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: main/Dockerfile.${{ matrix.distro }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: |
-            ghcr.io/linux-nvme/${{ matrix.image }}:next
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:{1}', matrix.image, env.RELEASE_VERSION) || '' }}
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:latest', matrix.image) || '' }}
-
-  deploy_cross_containers:
+  containerdisks:
     runs-on: ubuntu-latest
     needs:
       - matrix
     strategy:
-      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).cross }}
-    name: ${{ matrix.distro }} cross container (${{ matrix.arch }})
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).containerdisks }}
+    name: Build ${{ matrix.name }}
     steps:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
-
-      - name: Get release version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "RELEASE_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-          else
-            echo "RELEASE_VERSION=" >> $GITHUB_ENV
-          fi
-
-      - name: Install generate dependencies
-        uses: ./.github/actions/apt-install
-        with:
-          packages: python3-yaml python3-jinja2
-
-      - name: Generate cross Dockerfile
-        run: ./generate generate --target cross --arch ${{ matrix.arch }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Login to ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: main/Dockerfile.${{ matrix.distro }}.${{ matrix.arch }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: |
-            ghcr.io/linux-nvme/${{ matrix.image }}:next
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:{1}', matrix.image, env.RELEASE_VERSION) || '' }}
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:latest', matrix.image) || '' }}
-
-  deploy_nvmetcli_containers:
-    runs-on: ubuntu-latest
-    needs:
-      - matrix
-
-    strategy:
-      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).nvmetcli }}
-
-    name: Deploy nvmetcli containers (${{ matrix.distro }})
-    steps:
-      - name: Check out repo
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
-
-      - name: Get release version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "RELEASE_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-          else
-            echo "RELEASE_VERSION=" >> $GITHUB_ENV
-          fi
-
-      - name: Install generate dependencies
-        uses: ./.github/actions/apt-install
-        with:
-          packages: python3-yaml python3-jinja2
-
-      - name: Generate nvmetcli Dockerfile
-        run: ./generate generate --target nvmetcli --distro ${{ matrix.distro }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push nvmetcli image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: nvmetcli/Dockerfile.${{ matrix.distro }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: |
-            ghcr.io/linux-nvme/${{ matrix.image }}:next
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:{1}', matrix.image, env.RELEASE_VERSION) || '' }}
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:latest', matrix.image) || '' }}
-
-  deploy_containerdisks:
-    runs-on: ubuntu-latest
-    needs:
-      - matrix
-    strategy:
-      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).containerdisk }}
-
-    name: Deploy ${{ matrix.variant }} containerDisk (${{ matrix.distro }})
-    steps:
-      - name: Check out repo
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
-
-      - name: Get release version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "RELEASE_VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-          else
-            echo "RELEASE_VERSION=" >> $GITHUB_ENV
-          fi
 
       - name: Install libguestfs tools
-        if: ${{ ! matrix.foreign }}
+        if: ${{ matrix.guestfs }}
         uses: ./.github/actions/apt-install
         with:
-          packages: guestfs-tools guestmount libguestfs-xfs python3-yaml python3-jinja2
+          packages: guestfs-tools guestmount libguestfs-xfs
 
-      - name: Install Python deps
-        if: ${{ matrix.foreign }}
-        uses: ./.github/actions/apt-install
+      - name: Build and publish the image
+        uses: ./.github/actions/build-image
         with:
-          packages: python3-yaml python3-jinja2
-
-      - name: Generate ${{ matrix.variant }} containerDisk Dockerfile
-        run: ./generate generate --target containerdisk --variant ${{ matrix.variant }} --distro ${{ matrix.distro }}
-
-      - name: Inject ${{ matrix.variant }} tools into the base cloud image
-        if: ${{ ! matrix.foreign }}
-        run: scripts/build-containerdisk.sh ${{ matrix.distro }} ${{ matrix.variant }}
-
-      - name: Fetch the released ${{ matrix.distro }} image
-        if: ${{ matrix.foreign }}
-        run: scripts/fetch-freebsd-image.sh ${{ matrix.variant }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Login to ghcr.io
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push containerDisk
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ matrix.variant }}/build
-          file: ${{ matrix.variant }}/Dockerfile.${{ matrix.distro }}.containerdisk
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: |
-            ghcr.io/linux-nvme/${{ matrix.image }}:next
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:{1}', matrix.image, env.RELEASE_VERSION) || '' }}
-            ${{ env.RELEASE_VERSION && format('ghcr.io/linux-nvme/{0}:latest', matrix.image) || '' }}
+          name: ${{ matrix.name }}
+          context: ${{ matrix.context }}
+          dockerfile: ${{ matrix.dockerfile }}
+          tags: ${{ matrix.tags }}
+          token: ${{ github.token }}
