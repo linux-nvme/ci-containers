@@ -26,11 +26,15 @@ jobs:
   config:
     name: Read the config
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       matrix: ${{ steps.config.outputs.matrix }}
     steps:
       - name: Check out repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v6
+        with:
+          persist-credentials: false
 
       # The version of ci-containers this workflow is from.
       - name: Check out ci-containers
@@ -76,6 +80,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Print Output
+        env:
+          FAILED: ${{ steps.retention.outputs.failed }}
+          MANUAL: ${{ steps.retention.outputs.needs-github-assistance }}
         run: |-
-          echo "Failed cleanup for = ${{ steps.retention.outputs.failed }}"
-          echo "Needs manual cleanup = ${{ steps.retention.outputs.needs-github-assistance }}"
+          echo "Failed cleanup for = ${FAILED}"
+          echo "Needs manual cleanup = ${MANUAL}"
