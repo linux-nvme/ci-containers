@@ -132,9 +132,12 @@ updates:
 | 2 | `staging` | Build the staging images, e.g. `nvme-cli-muon-debian-staging` |
 | 3 | `tools` | Build the tools in them, e.g. muon |
 | 4 | `images_with_tools` | Build the images which use a tool, e.g. `nvme-cli-debian` |
+| 5 | `disks` | Create the VM disks |
+| 6 | `containerdisks` | Pack each disk into its image, e.g. `nvmetcli-fedora-containerdisk` |
 
-All other images, in the jobs `images` and `containerdisks`, start directly
-after the first stage. When an image fails, the others are still built.
+All other containers, in the job `images`, start directly after the first stage.
+When an image fails, the others are still built, except for the VM disks: these only
+start when all containers are built, see [Security](#security).
 
 ## Security
 
@@ -142,8 +145,13 @@ Whoever can change an image can change what is built in it. The workflows are ma
 to limit this to what a review can see:
 
 - Pull requests run with a token which can only read, and publish nothing.
-- Only the jobs which publish an image can push and sign. The tools are built in
-  jobs without these permissions.
+- Only the jobs which publish an image can push and sign. The tools and the VM disks
+  are created in jobs without these permissions.
+- The packages of a VM disk run their install scripts as root on the runner. This
+  only starts when all containers are built, so it can't change what they are built
+  from. The next job only packs the disk and doesn't run anything from it. A
+  manipulated package can still change the VM disks of the same build.
+- The jobs don't use the cache of GitHub, as any of them could change it.
 - The configuration can only have the characters it needs, see
   [Configuration](configuration.md#projects). All actions are pinned to a commit.
 - Each image has a signed attestation, and a release checks it.
@@ -153,9 +161,8 @@ Some things are up to the repository:
 - Protect `main` and the tags `v*`, and review each change, also those of
   Dependabot.
 - Pin the sources a tool is built from to a commit, and ci-containers to a version.
-- The packages and base images are trusted. When a VM disk is built, the packages
-  run their install scripts as root on the runner, in the job which publishes the
-  disk.
+- The packages and base images are trusted: a manipulated one ends up in the images
+  which have it.
 
 ## Pull requests
 

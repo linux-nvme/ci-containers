@@ -205,11 +205,59 @@ jobs:
           publish: ${{ inputs.publish }}
           token: ${{ github.token }}
 
+  # The packages of a VM disk run their scripts as root on the runner. So this job
+  # can't publish. It could still replace the artifacts of this run, so it only
+  # starts when all containers are built. Not after a failure either: a container
+  # which is built again would use these artifacts.
+  disks:
+    runs-on: ubuntu-latest
+    needs:
+      - matrix
+      - images
+      - images_with_tools
+    if: ${{ !failure() && !cancelled() && needs.matrix.result == 'success' && toJSON(fromJSON(needs.matrix.outputs.matrix).containerdisks.include) != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix).containerdisks }}
+    name: Build the disk of ${{ matrix.name }}
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *checkout-tool
+
+      - name: Install generate dependencies
+        uses: ./.ci-containers/.github/actions/apt-install
+        with:
+          packages: python3-yaml python3-jinja2
+
+      - name: Install libguestfs tools
+        if: ${{ matrix.guestfs }}
+        uses: ./.ci-containers/.github/actions/apt-install
+        with:
+          packages: guestfs-tools guestmount libguestfs-xfs
+
+      - name: Create the disk
+        env:
+          NAME: ${{ matrix.name }}
+        run: .ci-containers/generate --config "${CONFIG}" prepare --docker docker --name "${NAME}"
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
+        with:
+          name: disk-${{ matrix.name }}
+          path: ${{ matrix.context }}/${{ matrix.disk }}
+          if-no-files-found: error
+          # The image gets compressed anyway.
+          compression-level: 0
+          retention-days: 1
+
+  # Only packs the disk into an image, nothing from it is run or even opened.
   containerdisks:
     runs-on: ubuntu-latest
     needs:
       - matrix
-    if: ${{ toJSON(fromJSON(needs.matrix.outputs.matrix).containerdisks.include) != '[]' }}
+      - disks
+    if: ${{ !cancelled() && (needs.disks.result == 'success' || needs.disks.result == 'failure') }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix).containerdisks }}
@@ -218,11 +266,25 @@ jobs:
       - *checkout
       - *checkout-tool
 
-      - name: Install libguestfs tools
-        if: ${{ matrix.guestfs }}
-        uses: ./.ci-containers/.github/actions/apt-install
+      # Not into the build context, it could have more files than the disk.
+      - name: Download the disk
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8
         with:
-          packages: guestfs-tools guestmount libguestfs-xfs
+          name: disk-${{ matrix.name }}
+          path: ${{ runner.temp }}/disk
+
+      - name: Take only the disk
+        env:
+          CONTEXT: ${{ matrix.context }}
+          DISK: ${{ matrix.disk }}
+        run: |
+          file="${RUNNER_TEMP}/disk/${DISK}"
+          if [ -L "${file}" ] || [ ! -f "${file}" ]; then
+            echo "::error::${DISK} is missing or not a regular file"
+            exit 1
+          fi
+          mkdir -p "${CONTEXT}"
+          mv "${file}" "${CONTEXT}/${DISK}"
 
       - name: Build the image
         uses: ./.ci-containers/.github/actions/build-image

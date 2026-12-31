@@ -59,7 +59,7 @@ def test_no_token_in_checkout(name: str) -> None:
 
 @pytest.mark.parametrize(
     ("name", "jobs"),
-    [("images", ["matrix", "staging", "tools"]), ("registry", ["config"])],
+    [("images", ["matrix", "staging", "tools", "disks"]), ("registry", ["config"])],
 )
 def test_read_only_jobs(name: str, jobs: list[str]) -> None:
     """Jobs which don't publish can't, whatever the caller allows."""
@@ -67,3 +67,21 @@ def test_read_only_jobs(name: str, jobs: list[str]) -> None:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     for job in jobs:
         assert data["jobs"][job]["permissions"] == {"contents": "read"}
+
+
+def test_disks_are_last() -> None:
+    """They run code as root, and could replace what other jobs still need."""
+    path = ROOT / ".github/workflows/images.yml"
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    assert set(jobs) - {"disks", "containerdisks"} == {
+        *("matrix", "images", "staging", "tools", "images_with_tools")
+    }
+    assert {"images", "images_with_tools"} <= set(jobs["disks"]["needs"])
+    assert "!failure()" in jobs["disks"]["if"]
+    # Only the job without permissions runs the packages.
+    for name, job in jobs.items():
+        runs = any(
+            "generate" in s.get("run", "") and " prepare " in s["run"]
+            for s in job["steps"]
+        )
+        assert runs == (name == "disks")

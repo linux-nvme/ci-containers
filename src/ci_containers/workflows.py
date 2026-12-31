@@ -62,7 +62,9 @@ def _publish_settings(image: Image) -> Job:
         "url": image.url,
         "context": str(image.context),
         "dockerfile": str(image.dockerfile),
-        # The disk is built by installing packages into another one.
+        # The VM disk is built in a job before the image, by installing packages into
+        # another one.
+        "disk": image.disk if image.kind is Kind.CONTAINERDISK else "",
         "guestfs": image.kind is Kind.CONTAINERDISK and not image.vm_image,
         "sbom": image.has_sbom,
         "tags": f"{image.url}:{BUILD_TAG}",
