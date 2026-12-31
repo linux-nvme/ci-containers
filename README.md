@@ -72,8 +72,9 @@ and Jinja2, and Docker or Podman:
 ../ci-containers/generate build --name myproject-debian
 ```
 
-Everything which decides what is in an image is in this repository. An update of
-ci-containers doesn't change it.
+The base images, the Dockerfiles and the packages are all in this repository, an
+update of ci-containers doesn't change them. For VM disks, ci-containers also has
+the scripts which install the packages.
 
 The [examples](examples) have more to copy from: templates which also set the
 locale and add tools built from source, openSUSE Tumbleweed and Alpine, cross

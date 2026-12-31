@@ -12,7 +12,7 @@ with:
 distros.yaml          base images, VM images and cross toolchains
 bundles.yaml          package lists for all projects, optional
 templates/            the Dockerfile of each distro
-containerdisks/       the script of each distro to install into a VM disk
+containerdisks/       own scripts to install into a VM disk, optional
 projects/
   nvmetcli.yaml       a project in one file: its images and package lists
   nvme-cli/           the same, split into several files, and a build script
@@ -136,7 +136,9 @@ A new distro needs an entry in `distros.yaml`, and depending on the kind:
   of a distro with the same package manager.
 - `cross`: a template, `templates/Dockerfile.<distro>-cross.j2`.
 - `containerdisk`: a script, `containerdisks/<distro>.sh`. It runs as root in the VM
-  disk and gets the packages to install as arguments. Not needed for a `vm_image`.
+  disk and gets the packages to install as arguments. ci-containers has those for
+  `debian`, `fedora` and `tumbleweed`, see [Scripts for the VM
+  disks](#scripts-for-the-vm-disks). Not needed for a `vm_image`.
 
 In ci-containers, add it to the project of the examples as well, pull requests only
 build that one. A test fails if a distro or an architecture is missing there.
@@ -159,16 +161,40 @@ A misspelled variable is an error. Each template has to end with
 `labels.j2`, and `Dockerfile.containerdisk.j2` for the VM disks, are part of
 ci-containers. A file with the same name in `templates/` replaces them.
 
+## Scripts for the VM disks
+
+The packages are installed into a VM disk with the script of its distro. Those in
+[scripts/containerdisks](https://github.com/linux-nvme/ci-containers/tree/main/scripts/containerdisks)
+are part of ci-containers. A `containerdisks/<distro>.sh` in the configuration
+replaces the one of ci-containers, for all VM disks of this distro.
+
+For example, to also enable a service in the Debian disks, start with a copy, with
+ci-containers checked out next to the repository:
+
+```
+mkdir -p containerdisks
+cp ../ci-containers/scripts/containerdisks/debian.sh containerdisks/
+echo 'systemctl enable ssh.service' >> containerdisks/debian.sh
+```
+
+The script runs as root in a chroot of the disk, which isn't booted, and gets the
+packages as arguments. Keep what the original does besides the installation, without
+it some disks don't boot. Later fixes in ci-containers have to be added to the copy.
+
+If the workflow for pull requests only runs for some `paths`, they have to include
+`containerdisks/**`.
+
 ## Keep it up to date
 
 The commit of the repository says what is in an image: the base images, the
-templates and the packages. An update of ci-containers doesn't change them. So there
-are two kinds of updates:
+templates and the packages. An update of ci-containers doesn't change them. It can
+change how the packages are installed into a VM disk, and the commit also has the
+version of ci-containers. So there are two kinds of updates:
 
 | Update | How |
 |---|---|
-| ci-containers: the workflows and `generate` | Dependabot opens a pull request |
-| The distros, templates and scripts | Change them in the repository |
+| ci-containers: the workflows, `generate` and the scripts for the VM disks | Dependabot opens a pull request |
+| The distros, templates and packages | Change them in the repository |
 
 For a new version of a distro, change its base images in `distros.yaml`, for Fedora
 both `container` and `containerdisk`. A `vm_image` also needs the checksum of the
@@ -180,6 +206,5 @@ change. To see what is different there, with both repositories next to each othe
 
 ```
 diff -ru templates ../ci-containers/examples/templates
-diff -ru containerdisks ../ci-containers/examples/containerdisks
 diff -u distros.yaml ../ci-containers/examples/distros.yaml
 ```

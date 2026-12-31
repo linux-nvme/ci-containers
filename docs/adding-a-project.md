@@ -15,7 +15,6 @@ In the end it has these files:
 distros.yaml          the base images
 bundles.yaml          packages for several projects, optional
 templates/            the Dockerfile of each distro
-containerdisks/       how the packages get into a VM disk, only for VM disks
 projects/
   myproject.yaml      the images and their packages
 ```
@@ -27,13 +26,13 @@ Start with those of the
 ci-containers checked out next to the new repository:
 
 ```
-cp -r ../ci-containers/examples/{distros.yaml,bundles.yaml,templates,containerdisks} .
+cp -r ../ci-containers/examples/{distros.yaml,bundles.yaml,templates} .
 printf '/build/\n/bin/\n' > .gitignore
 ```
 
 Remove the distros you don't need from `distros.yaml` and `templates/`. For
-containers only, `bundles.yaml` and `containerdisks/` aren't needed. The files are
-yours from then on, change them as you like.
+containers only, `bundles.yaml` isn't needed. The files are yours from then on,
+change them as you like.
 [Keep them up to date](configuration.md#keep-it-up-to-date) describes how to get
 later changes.
 
@@ -151,7 +150,9 @@ images:
 
 ## A VM disk
 
-With `kind: containerdisk` the packages are installed into a VM image:
+With `kind: containerdisk` the packages are installed into a VM image.
+ci-containers has the scripts for Debian, Fedora and Tumbleweed, another distro
+[needs its own](configuration.md#scripts-for-the-vm-disks):
 
 ```yaml
 version: 1
