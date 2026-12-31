@@ -186,6 +186,10 @@ def test_project_directory(config_dir: Path) -> None:
         ({"bundles": {"b": {"debian": ["make bash"]}}}, "has to be one package"),
         ({"bundles": {"b": {"debian": ["--force"]}}}, "has to be one package"),
         ({"bundles": {"b": {"debian": [""]}}}, "has to be one package"),
+        # Look like "gcc": with an invisible character, and with a Cyrillic "c".
+        ({"bundles": {"b": {"debian": ["gcc\u200b"]}}}, "has to be one package"),
+        ({"bundles": {"b": {"debian": ["g\u0441c"]}}}, "has to be one package"),
+        ({"images": [image(description="a\u202eb")]}, "of printable characters"),
         ({"tools": {"T": tool()}}, "tools, key T: has to be a name"),
         ({"tools": {"t": tool(binaries=["../t"])}}, "has to be a file name"),
         ({"registry": {"cleanup_after": "one week"}}, "has to be a number of days"),
@@ -240,6 +244,19 @@ def test_missing_tool_script(load_project: LoadProject) -> None:
         load_project(tools={"t": tool(script="nope.sh")})
 
 
+@pytest.mark.parametrize("link", [False, True])
+def test_script_outside(
+    config_dir: Path, load_project: LoadProject, link: bool
+) -> None:
+    (config_dir.parent / "outside.sh").touch()
+    script = "../../outside.sh"
+    if link:
+        (config_dir / "link.sh").symlink_to("../outside.sh")
+        script = "../link.sh"
+    with pytest.raises(Error, match="is outside of the config"):
+        load_project(tools={"t": tool(script=script)})
+
+
 def test_no_distros(config_dir: Path) -> None:
     (config_dir / "distros.yaml").unlink()
     with pytest.raises(Error, match=r"has no distros\.yaml"):
@@ -258,12 +275,27 @@ def test_invalid_distro(config_dir: Path) -> None:
     [
         ({"container": "x", "grow": {"partition": "/dev/a1", "size": "2G"}}, "needs a"),
         (
-            {"containerdisk": "x", "vm_image": {"url": "x", "sha512": "x"}},
+            {
+                "containerdisk": "x",
+                "vm_image": {"url": "https://x/", "sha512": "0" * 128},
+            },
             "can't have both",
         ),
         (
             {"containerdisk": "x", "grow": {"partition": "/dev/a1", "size": "a lot"}},
             "size: has to be a size",
+        ),
+        ({"container": "x\nRUN evil"}, "has to be the name of an image"),
+        ({"container": "--platform=x"}, "has to be the name of an image"),
+        ({"vm_image": {"url": "http://x/", "sha512": "0" * 128}}, "URL with https"),
+        ({"vm_image": {"url": "https://x/", "sha512": "0"}}, "a SHA-512 checksum"),
+        (
+            {
+                "cross": {
+                    "a": {"dpkg_arch": "a", "apt_repo": "http://$(id)", "packages": []}
+                }
+            },
+            "a URL with http or https",
         ),
         (
             {"containerdisk": "x", "grow": {"partition": "a1", "size": "2G"}},

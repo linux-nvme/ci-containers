@@ -28,7 +28,7 @@ DISTROS: dict[str, Any] = {
         "vm_image": {
             "version": "15",
             "url": "https://example.org/{version}.xz",
-            "sha512": "abc",
+            "sha512": "0" * 128,
         }
     },
     "ubuntu": {

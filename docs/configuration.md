@@ -21,7 +21,9 @@ projects/
 `generate` checks the configuration each time it runs. All single values are
 strings, so put quotes around something like `"1.0"` or `"yes"`. The names of projects,
 images, tools and distros only have the characters a-z and 0-9, and `.`, `_` or `-`
-between them.
+between them. The other values are checked as well, and only have the characters they
+need: they end up in commands and Dockerfiles, and nothing should be hidden from a
+review. If something useful is rejected, please open an issue.
 
 ## Projects
 
