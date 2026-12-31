@@ -81,6 +81,7 @@ def test_guestfs_only_to_install_packages(config: Config) -> None:
     disk, vm = build_matrix(config)["containerdisks"]["include"]
     assert disk["guestfs"]
     assert not vm["guestfs"]
+    assert (disk["context"], disk["disk"]) == ("build/disk", "debian-proj.qcow2")
 
 
 def test_tags(config: Config) -> None:

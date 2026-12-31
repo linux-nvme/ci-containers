@@ -6,7 +6,7 @@
 ---
 name: "Build an image"
 description: >
-  Prepares an image from the config with generate and builds it. Pushes it
+  Renders the Dockerfile of an image with generate and builds it. Pushes it
   to ghcr.io if asked to, with signed attestations of how it was built and of
   its packages. This needs the permissions packages, id-token and attestations: write.
 inputs:
@@ -45,12 +45,12 @@ runs:
       with:
         packages: python3-yaml python3-jinja2
 
-    - name: Generate the Dockerfile and what it needs
+    - name: Generate the Dockerfile
       shell: bash
       env:
         CONFIG: ${{ inputs.config }}
         NAME: ${{ inputs.name }}
-      run: .ci-containers/generate --config "${CONFIG}" prepare --docker docker --name "${NAME}"
+      run: .ci-containers/generate --config "${CONFIG}" generate --name "${NAME}"
 
     # Without the cache of GitHub: all jobs can write to it, also those which must
     # not be able to publish.
