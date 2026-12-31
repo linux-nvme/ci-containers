@@ -19,6 +19,7 @@ from jinja2 import (
     PrefixLoader,
     StrictUndefined,
     TemplateNotFound,
+    TemplatesNotFound,
 )
 
 from .config import ROOT, Config, Image, Kind, Tool
@@ -52,11 +53,11 @@ def _print_command(cmd: tuple[str | Path, ...]) -> list[str]:
 
 def render(image: Image) -> str:
     """The Dockerfile of the image."""
-    template = {
-        Kind.CONTAINER: f"Dockerfile.{image.distro}.j2",
-        Kind.CROSS: f"Dockerfile.{image.distro}-cross.j2",
-        Kind.CONTAINERDISK: "Dockerfile.containerdisk.j2",
-    }[image.kind]
+    if image.kind is Kind.CONTAINERDISK:
+        templates = ["Dockerfile.containerdisk.j2"]
+    else:
+        suffix = "-cross" if image.kind is Kind.CROSS else ""
+        templates = [f"Dockerfile.{name}{suffix}.j2" for name in image.distro_names]
     directory = image.project.directory / "templates"
     env = Environment(
         loader=ChoiceLoader(
@@ -73,9 +74,12 @@ def render(image: Image) -> str:
     env.filters["quote"] = shlex.quote
     env.filters["label"] = _quote_label
     try:
-        return env.get_template(template).render(
+        return env.select_template(templates).render(
             image=image, labels=image.project.labels, binaries=image.binaries
         )
+    except TemplatesNotFound:
+        paths = " or ".join(str(directory / name) for name in templates)
+        raise Error(f"image '{image.name}': {paths} is missing") from None
     except TemplateNotFound as e:
         path = directory / str(e.name)
         raise Error(f"image '{image.name}': {path} is missing") from None
@@ -99,12 +103,13 @@ def install_script(image: Image) -> Path:
 
     Like a template, one in the config replaces the one of ci-containers.
     """
-    path = Path("containerdisks") / f"{image.distro}.sh"
-    script = image.project.directory / path
-    for candidate in script, SCRIPT_DIR / path:
-        if candidate.is_file():
-            return candidate
-    raise Error(f"image '{image.name}': {script} is missing")
+    paths = [Path("containerdisks") / f"{name}.sh" for name in image.distro_names]
+    for path in paths:
+        for directory in image.project.directory, SCRIPT_DIR:
+            if (directory / path).is_file():
+                return directory / path
+    missing = " or ".join(str(image.project.directory / path) for path in paths)
+    raise Error(f"image '{image.name}': {missing} is missing")
 
 
 def prepare(image: Image, docker: str) -> None:

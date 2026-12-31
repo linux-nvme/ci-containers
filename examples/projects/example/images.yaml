@@ -15,7 +15,7 @@ images:
   - name: "example-{distro}"
     description: "Example CI container ({distro})"
     bundles: [example]
-    distros: [debian]
+    distros: [debian, debian-12]
     tools: [samurai]
 
   - name: "example-{distro}"

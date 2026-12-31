@@ -99,6 +99,28 @@ def test_install_scripts_exist() -> None:
             assert build.install_script(img) == script
 
 
+def test_family_files(checkout: Path, load_project: LoadProject) -> None:
+    """A version uses the files of its family, until it has its own."""
+    config = load_project(
+        images=[
+            image(name="c-{distro}", distros=["debian-12"]),
+            image(name="d-{distro}", kind="containerdisk", distros=["debian-12"]),
+        ]
+    )
+    container, disk = config.images
+    assert "apt-get" in build.render(container)
+    assert build.install_script(disk) == ROOT / "scripts/containerdisks/debian.sh"
+
+    (checkout / "containerdisks").mkdir()
+    for name in "debian", "debian-12":
+        template = checkout / f"templates/Dockerfile.{name}.j2"
+        template.write_text(f"# {name} {{{{ image.family }}}}", encoding="utf-8")
+        (checkout / f"containerdisks/{name}.sh").touch()
+        assert build.render(container) == f"# {name} debian"
+        script = checkout / f"containerdisks/{name}.sh"
+        assert build.install_script(disk).resolve() == script
+
+
 def test_render_quotes(load_project: LoadProject) -> None:
     """The shell and Docker see the values as they are in the config."""
     config = load_project(

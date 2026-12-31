@@ -62,6 +62,10 @@ The base images and the packages are in this repository, an update of ci-contain
 doesn't change them. The repository also sets the version of ci-containers, so its
 commit tells how an image was built.
 
+For another version of a distro, add it to `distros.yaml` with
+[`family: debian`](docs/configuration.md#several-versions-of-a-distro). It uses the
+same package lists and template.
+
 The [examples](examples) have more to copy from: tools built from source, cross
 containers based on Ubuntu, and VM disks for KubeVirt.
 

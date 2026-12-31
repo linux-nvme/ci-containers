@@ -29,7 +29,8 @@ cp ../ci-containers/examples/{distros.yaml,bundles.yaml} .
 printf '/build/\n/bin/\n' > .gitignore
 ```
 
-Remove the distros you don't need from `distros.yaml`. For containers only,
+Remove the distros you don't need from `distros.yaml`. It can have
+[several versions](configuration.md#several-versions-of-a-distro) of one. For containers only,
 `bundles.yaml` isn't needed. The files are yours from then on, change them as you
 like. ci-containers has the Dockerfiles, which can be
 [replaced or extended](configuration.md#templates).
