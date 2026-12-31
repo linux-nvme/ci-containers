@@ -280,6 +280,18 @@ def test_tool_no_image(docker: Path) -> None:
     assert calls(docker) == ["create", "cp", "start", "cp", "cp", "rm"]
 
 
+def test_tool_of_two_projects(docker: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    text = Path("projects/proj.yaml").read_text(encoding="utf-8")
+    text = text.replace("proj-", "x-").replace("disk-", "y-")
+    text = text.replace("name: tooled", "name: z").replace("name: own", "name: o")
+    Path("projects/other.yaml").write_text(text, encoding="utf-8")
+    assert cli.main(["tool", "--no-image", "t", "debian"]) == 1
+    assert "use --project" in capsys.readouterr().err
+    args = ["tool", "--no-image", "--project", "other", "t", "debian"]
+    assert cli.main(args) == 0
+    assert "ci:other-t-debian-staging" in docker.read_text(encoding="utf-8")
+
+
 def test_failed_tool(docker: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The exit code is that of Docker, and the container is removed."""
     monkeypatch.setenv("FAIL", "start")

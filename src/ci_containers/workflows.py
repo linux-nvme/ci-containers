@@ -25,6 +25,7 @@ def build_matrix(config: Config) -> dict[str, dict[str, list[Job]]]:
     for image in config.images:
         for tool, staging in config.staging_images(image):
             tools[staging.name] = {
+                "project": image.project.name,
                 "tool": tool.name,
                 "distro": image.distro,
                 "staging": staging.name,
@@ -36,6 +37,13 @@ def build_matrix(config: Config) -> dict[str, dict[str, list[Job]]]:
         }
         if not image.staging:
             job |= _publish_settings(image)
+        if image.tools:
+            # A glob for the artifacts with the tools of this image. Those of other
+            # projects can have a binary with the same name.
+            names = [
+                f"tool-{staging.name}" for _, staging in config.staging_images(image)
+            ]
+            job["tools"] = f"@({'|'.join(names)})"
         stages[_stage(image)].append(job)
     stages["tools"] = list(tools.values())
     return {stage: {"include": jobs} for stage, jobs in stages.items()}

@@ -129,7 +129,7 @@ updates:
 | Stage | Job | |
 |---|---|---|
 | 1 | `matrix` | Check the configuration and read the jobs from it |
-| 2 | `staging` | Build the staging images, e.g. `muon-debian-staging` |
+| 2 | `staging` | Build the staging images, e.g. `nvme-cli-muon-debian-staging` |
 | 3 | `tools` | Build the tools in them, e.g. muon |
 | 4 | `images_with_tools` | Build the images which use a tool, e.g. `nvme-cli-debian` |
 
