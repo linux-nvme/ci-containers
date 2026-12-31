@@ -30,6 +30,10 @@ BUILD_DIR = Path("build")
 # everything else needs a new version.
 FORMAT_VERSION = 1
 
+# The tag of each build. A release has its version and LATEST_TAG in addition.
+BUILD_TAG = "next"
+LATEST_TAG = "latest"
+
 
 class Kind(StrEnum):
     """The kinds of images."""
@@ -105,15 +109,7 @@ PROJECT_FILE = record(
             ),
             NAME,
         ),
-        "registry": record(
-            required={},
-            optional={
-                "url": text,
-                "tags": list_of(text),
-                "release_tags": list_of(text),
-                "cleanup_after": AGE,
-            },
-        ),
+        "registry": record({}, {"cleanup_after": AGE}),
         "labels": dict_of(LINE, LABEL),
     },
 )
@@ -126,16 +122,6 @@ KIND_KEYS = {
 
 # The packages of each bundle: name -> distro -> packages.
 type Bundles = dict[str, dict[str, list[str]]]
-
-
-@dataclass(frozen=True, kw_only=True)
-class Registry:
-    """Where the images of a project are published, and for how long."""
-
-    url: str
-    tags: list[str] = field(default_factory=lambda: ["next"])
-    release_tags: list[str] = field(default_factory=lambda: ["{version}", "latest"])
-    cleanup_after: str = "1w"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -162,7 +148,8 @@ class Project:
     directory: Path
     # The GitHub repository with the config of the project.
     repository: str
-    registry: Registry
+    # Age of the builds to delete.
+    cleanup_after: str
     labels: dict[str, str]
     tools: dict[str, Tool]
 
@@ -206,7 +193,7 @@ class Image:
     @property
     def url(self) -> str:
         """The image in the registry, without a tag."""
-        return f"{self.project.registry.url}/{self.name}"
+        return f"ghcr.io/{self.project.repository.lower()}/{self.name}"
 
     @property
     def disk(self) -> str:
@@ -405,21 +392,11 @@ def _load_project(
         "org.opencontainers.image.url": source,
         "org.opencontainers.image.vendor": owner,
     }
-    registry = Registry(
-        **{"url": f"ghcr.io/{repository.lower()}"} | data.get("registry", {})
-    )
-    if "/" not in registry.url:
-        raise Error(f"{name}: registry, url: has to be <registry>/<owner>")
-    # Only a release has a version.
-    for tag in registry.tags:
-        format_text(f"{name}: registry, tags", tag)
-    for tag in registry.release_tags:
-        format_text(f"{name}: registry, release_tags", tag, version="1")
     return Project(
         name=name,
         directory=directory,
         repository=repository,
-        registry=registry,
+        cleanup_after=data.get("registry", {}).get("cleanup_after", "1w"),
         labels=labels | data.get("labels", {}),
         tools=tools,
     )

@@ -83,16 +83,9 @@ def test_guestfs_only_to_install_packages(config: Config) -> None:
     assert not vm["guestfs"]
 
 
-def test_tags(load_project: LoadProject) -> None:
-    config = load_project(images=[image(name="a")], registry={"tags": ["next", "x"]})
+def test_tags(config: Config) -> None:
     (job,) = build_matrix(config)["images"]["include"]
-    assert job["tags"] == "ghcr.io/owner/repo/a:next\nghcr.io/owner/repo/a:x"
-
-
-def test_cleanup_without_repository(load_project: LoadProject) -> None:
-    config = load_project(images=[image(name="a")], registry={"url": "ghcr.io/me"})
-    (job,) = cleanup_matrix(config)["include"]
-    assert (job["account"], job["image_names"]) == ("me", "a")
+    assert job["tags"] == "ghcr.io/owner/repo/plain:next"
 
 
 def test_cleanup(config: Config) -> None:

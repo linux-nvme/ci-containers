@@ -31,7 +31,7 @@ between them.
 | [`images`](#images) | | The images to build |
 | [`bundles`](#bundles) | | Package lists |
 | [`tools`](#tools) | | Programs to build from source |
-| [`registry`](#registry) | | Where to publish, tags and cleanup |
+| [`registry`](#registry) | | When to delete old builds |
 | [`labels`](#labels) | | Labels of the images |
 
 ### version
@@ -88,20 +88,16 @@ bundles need a list for each distro the tool is used with.
 
 ### registry
 
-The defaults fit for a repository on GitHub, so normally nothing is needed here:
-
 | Key | Default | |
 |---|---|---|
-| `url` | `ghcr.io/<owner>/<repository>` | Where to publish. The workflows can only log in to `ghcr.io` |
-| `tags` | `[next]` | Tags of each build |
-| `release_tags` | `["{version}", latest]` | Additional tags of a release |
 | `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a build which wasn't released, in days or weeks: `10d`, `2w` |
 
-`<owner>/<repository>` is the GitHub repository with the projects, so an image is
-for example `ghcr.io/linux-nvme/containers/nvme-cli-debian`. It comes from the
-variable `GITHUB_REPOSITORY` or the git remote `origin`. This way the images of
-two repositories never get the same name, and a fork publishes under its own
-account.
+The images are published at `ghcr.io/<owner>/<repository>/<image name>`, for
+example `ghcr.io/linux-nvme/containers/nvme-cli-debian`. This is the GitHub
+repository with the projects, from the variable `GITHUB_REPOSITORY` or the git
+remote `origin`. This way the images of two repositories never get the same name,
+and a fork publishes under its own account. Each build gets the tag `next`, a
+release its version and `latest`.
 
 ### labels
 

@@ -7,7 +7,7 @@
 
 from typing import Any
 
-from .config import Config, Image, Kind
+from .config import BUILD_TAG, LATEST_TAG, Config, Image, Kind
 
 type Job = dict[str, Any]
 
@@ -58,7 +58,6 @@ def _stage(image: Image) -> str:
 
 
 def _publish_settings(image: Image) -> Job:
-    tags = image.project.registry.tags
     return {
         "url": image.url,
         "context": str(image.context),
@@ -66,7 +65,7 @@ def _publish_settings(image: Image) -> Job:
         # The disk is built by installing packages into another one.
         "guestfs": image.kind is Kind.CONTAINERDISK and not image.vm_image,
         "sbom": image.has_sbom,
-        "tags": "\n".join(f"{image.url}:{tag}" for tag in tags),
+        "tags": f"{image.url}:{BUILD_TAG}",
     }
 
 
@@ -74,15 +73,11 @@ def cleanup_matrix(config: Config) -> dict[str, list[Job]]:
     """The jobs of the cleanup workflow, one for each project."""
     jobs = []
     for project in config.projects.values():
-        registry = project.registry
         # Keep all releases, and what the tags which move point to. Only the
         # builds which were not released are deleted. A version starts with a "v".
-        keep = [
-            tag.replace("{version}", "v*")
-            for tag in registry.tags + registry.release_tags
-        ]
-        # The first part of the path is the account, the rest belongs to the name.
-        account = registry.url.split("/")[1]
+        keep = [BUILD_TAG, "v*", LATEST_TAG]
+        # The repository is part of the name of the images.
+        account = project.repository.lower().split("/")[0]
         names = [
             image.url.split("/", 2)[2]
             for image in config.images
@@ -94,7 +89,7 @@ def cleanup_matrix(config: Config) -> dict[str, list[Job]]:
                 "account": account,
                 "image_names": " ".join(names),
                 "image_tags": " ".join(f"!{tag}" for tag in keep),
-                "cut_off": registry.cleanup_after,
+                "cut_off": project.cleanup_after,
             }
         )
     return {"include": jobs}

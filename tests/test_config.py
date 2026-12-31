@@ -100,9 +100,7 @@ def test_staging_image_is_shared(load_project: LoadProject) -> None:
 
 def test_project_defaults(load_project: LoadProject) -> None:
     project = load_project().projects["proj"]
-    assert project.registry.url == "ghcr.io/owner/repo"
-    assert project.registry.tags == ["next"]
-    assert project.registry.release_tags == ["{version}", "latest"]
+    assert project.cleanup_after == "1w"
     assert project.labels["org.opencontainers.image.vendor"] == "Owner"
     assert (
         project.labels["org.opencontainers.image.source"]
@@ -112,14 +110,13 @@ def test_project_defaults(load_project: LoadProject) -> None:
 
 def test_project_overrides(load_project: LoadProject) -> None:
     config = load_project(
-        registry={"url": "quay.io/me", "tags": ["main"]},
+        registry={"cleanup_after": "10d"},
         labels={"org.opencontainers.image.vendor": "Me", "extra": "x"},
         images=[image()],
     )
     project = config.projects["proj"]
-    assert config.images[0].url == "quay.io/me/proj-debian"
-    assert project.registry.tags == ["main"]
-    assert project.registry.cleanup_after == "1w"
+    assert config.images[0].url == "ghcr.io/owner/repo/proj-debian"
+    assert project.cleanup_after == "10d"
     assert project.labels["org.opencontainers.image.vendor"] == "Me"
     assert project.labels["extra"] == "x"
 
@@ -171,9 +168,6 @@ def test_project_directory(config_dir: Path) -> None:
         ({"images": [image(distros=["freebsd"])]}, "has no 'container' image"),
         ({"images": [image(name="{foo}")]}, "unknown placeholder 'foo'"),
         ({"images": [image(name="{")]}, "invalid placeholder in '{'"),
-        ({"registry": {"tags": ["{version}"]}}, "unknown placeholder 'version'"),
-        ({"registry": {"release_tags": ["{v}"]}}, "unknown placeholder 'v'"),
-        ({"registry": {"url": "ghcr.io"}}, "has to be <registry>/<owner>"),
         ({"images": None}, "images: has to be a list, but is empty"),
         (
             {"images": [image(), image(distros="debian")]},
