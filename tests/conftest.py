@@ -23,6 +23,7 @@ DISTROS: dict[str, Any] = {
         "containerdisk": "disks/tumbleweed:1",
         "grow": {"partition": "/dev/sda3", "size": "2G"},
     },
+    "other": {"containerdisk": "disks/other:1"},
     "freebsd": {
         "vm_image": {
             "version": "15",
@@ -46,6 +47,7 @@ BUNDLES: dict[str, Any] = {
         "debian": ["git", "make"],
         "fedora": ["git"],
         "tumbleweed": ["git"],
+        "other": ["git"],
         "ubuntu": ["git"],
     },
     "extra": {"debian": ["make", "jq"]},
@@ -76,9 +78,6 @@ def config_dir(tmp_path: Path) -> Path:
     for name in "debian", "fedora":
         path = directory / f"templates/Dockerfile.{name}.j2"
         path.write_text(TEMPLATE, encoding="utf-8")
-    (directory / "containerdisks").mkdir()
-    for name in "debian", "tumbleweed":
-        (directory / f"containerdisks/{name}.sh").touch()
     write_yaml(directory / "distros.yaml", {"version": 1, "distros": DISTROS})
     write_yaml(directory / "bundles.yaml", {"version": 1, "bundles": BUNDLES})
     return directory

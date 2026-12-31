@@ -13,6 +13,8 @@ an idea, open an [issue](https://github.com/linux-nvme/ci-containers/issues).
   [examples](examples), from which other repositories start. They have copies, so
   a fix here has to be made there as well. See
   [Add a distro](docs/configuration.md#add-a-distro).
+- **How packages get into a VM disk:** the scripts in
+  [scripts/containerdisks](scripts/containerdisks) are used by all repositories.
 - **A new project:** follow [Adding a project](docs/adding-a-project.md).
 - **The code of `generate`:** the setup and the checks are in
   [Building locally](docs/building.md#working-on-generate). Add a test for a

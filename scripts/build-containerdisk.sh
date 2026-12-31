@@ -9,7 +9,7 @@
 # its KubeVirt containerDisk and install the packages. `./generate prepare`
 # calls this with the values from the config, and the Dockerfile next to the
 # output then packages it as a scratch containerDisk. What differs between the
-# distros is in the install script, see containerdisks/ in the config.
+# distros is in the install script, see containerdisks/ next to this script.
 #
 # The tools are injected by mounting the guest filesystem with libguestfs
 # (guestmount, which needs no network) and running the guest's own package

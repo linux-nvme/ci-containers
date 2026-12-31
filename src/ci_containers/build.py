@@ -72,6 +72,19 @@ def write_dockerfile(image: Image) -> None:
     print(f"Generated {image.dockerfile}", flush=True)
 
 
+def install_script(image: Image) -> Path:
+    """The script which installs the packages into the VM disk.
+
+    Like a template, one in the config replaces the one of ci-containers.
+    """
+    path = Path("containerdisks") / f"{image.distro}.sh"
+    script = image.project.directory / path
+    for candidate in script, SCRIPT_DIR / path:
+        if candidate.is_file():
+            return candidate
+    raise Error(f"image '{image.name}': {script} is missing")
+
+
 def prepare(image: Image, docker: str) -> None:
     """Create everything the build of the image needs."""
     write_dockerfile(image)
@@ -88,10 +101,7 @@ def prepare(image: Image, docker: str) -> None:
         )
     else:
         grow = image.grow
-        # It installs the packages into the VM disk.
-        script = image.project.directory / "containerdisks" / f"{image.distro}.sh"
-        if not script.is_file():
-            raise Error(f"image '{image.name}': {script} is missing")
+        script = install_script(image)
         run(
             SCRIPT_DIR / "build-containerdisk.sh",
             *(["--grow", grow["partition"], grow["size"]] if grow else []),

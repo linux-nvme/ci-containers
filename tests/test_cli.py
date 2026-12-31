@@ -34,7 +34,7 @@ def checkout(
                 name="disk-{distro}",
                 kind="containerdisk",
                 bundles=["base"],
-                distros=["debian", "tumbleweed"],
+                distros=["debian", "tumbleweed", "other"],
             ),
         ],
         tools={"t": tool(binaries=["a", "b"])},
@@ -93,7 +93,8 @@ def test_example_is_complete() -> None:
 def test_install_scripts_exist() -> None:
     for img in EXAMPLE.images:
         if img.kind == "containerdisk" and not img.vm_image:
-            assert (EXAMPLE_DIR / f"containerdisks/{img.distro}.sh").is_file()
+            script = ROOT / f"scripts/containerdisks/{img.distro}.sh"
+            assert build.install_script(img) == script
 
 
 @pytest.mark.usefixtures("checkout")
@@ -176,24 +177,34 @@ def test_prepare_containerdisk(
             str(ROOT / "scripts/build-containerdisk.sh"),
             *grow,
             base_image,
-            f"containerdisks/{distro}.sh",
+            str(ROOT / f"scripts/containerdisks/{distro}.sh"),
             f"build/disk-{distro}/{distro}-proj.qcow2",
             *packages,
         ]
     ]
 
 
+@pytest.mark.parametrize("distro", ["debian", "other"])
+def test_own_install_script(checkout: Path, distro: str) -> None:
+    """A config can replace the scripts of ci-containers, and add some."""
+    script = Path(f"containerdisks/{distro}.sh")
+    (checkout / "containerdisks").mkdir()
+    (checkout / script).touch()
+    images = {img.name: img for img in load_config(Path()).images}
+    assert build.install_script(images[f"disk-{distro}"]) == script
+
+
 @pytest.mark.parametrize(
     ("name", "missing"),
     [
         ("proj-fedora", "templates/Dockerfile.fedora.j2"),
-        ("disk-debian", "containerdisks/debian.sh"),
+        ("disk-other", "containerdisks/other.sh"),
     ],
 )
 def test_missing_file(
     checkout: Path, capsys: pytest.CaptureFixture[str], name: str, missing: str
 ) -> None:
-    (checkout / missing).unlink()
+    (checkout / missing).unlink(missing_ok=True)
     assert cli.main(["prepare", "--name", name]) == 1
     assert capsys.readouterr().err == f"error: image '{name}': {missing} is missing\n"
 
