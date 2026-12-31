@@ -18,6 +18,11 @@ from ci_containers.config import Config, load_config
 
 DISTROS: dict[str, Any] = {
     "debian": {"container": "debian:13", "containerdisk": "disks/debian:13"},
+    "debian-12": {
+        "family": "debian",
+        "container": "debian:12",
+        "containerdisk": "disks/debian:12",
+    },
     "fedora": {"container": "fedora:45"},
     "tumbleweed": {
         "containerdisk": "disks/tumbleweed:1",

@@ -29,6 +29,30 @@ def test_container(load_project: LoadProject) -> None:
     assert img.dockerfile == Path("build/proj-debian/Dockerfile")
 
 
+def test_family(load_project: LoadProject) -> None:
+    """A version has the packages of its family, or its own instead."""
+    config = load_project(
+        images=[image(distros=["debian", "debian-12"], bundles=["base", "own"])],
+        bundles={"own": {"debian": ["new"], "debian-12": ["old"]}},
+    )
+    new, old = config.images
+    assert (new.name, old.name) == ("proj-debian", "proj-debian-12")
+    assert (new.base_image, old.base_image) == ("debian:13", "debian:12")
+    assert (new.family, old.family) == ("debian", "debian")
+    assert new.packages == ["git", "make", "new"]
+    assert old.packages == ["git", "make", "old"]
+
+
+def test_family_is_only_a_name(config_dir: Path, load_project: LoadProject) -> None:
+    """All versions can have one in their name, and it works for derived distros."""
+    distros = {
+        name: {"family": "debian", "container": "x"} for name in ("debian-13", "mint")
+    }
+    write_yaml(config_dir / "distros.yaml", {"version": 1, "distros": distros})
+    config = load_project(images=[image(distros=list(distros), bundles=["base"])])
+    assert [img.packages for img in config.images] == [["git", "make"]] * 2
+
+
 def test_cross(load_project: LoadProject) -> None:
     spec = image(
         name="{distro}-{arch}",
@@ -156,6 +180,10 @@ def test_project_directory(config_dir: Path) -> None:
         (
             {"images": [image(bundles=["extra"], distros=["fedora"])]},
             "no bundle 'extra' for distro 'fedora'",
+        ),
+        (
+            {"images": [image(bundles=["x"], distros=["debian-12"])]},
+            "no bundle 'x' for distro 'debian-12' or its family 'debian'",
         ),
         (
             {"images": [image(kind="cross", arches=["ppc64le"])]},

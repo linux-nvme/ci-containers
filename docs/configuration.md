@@ -125,6 +125,7 @@ define a bundle with the name of a shared one.
 
 | Key | |
 |---|---|
+| `family` | For [another version](#several-versions-of-a-distro) of a distro |
 | `container` | Base image of the containers and the cross containers |
 | `containerdisk` | KubeVirt containerDisk, the packages get installed into it |
 | `grow` | Partition of the containerDisk to enlarge before installing (`partition`), and by how much (`size`, such as `2G`) |
@@ -133,6 +134,47 @@ define a bundle with the name of a shared one.
 
 The versions are pinned where a distro has releases, so an update is an
 explicit change. Tumbleweed is a rolling release and always the latest.
+
+### Several versions of a distro
+
+Each version is a distro with its own name. `family` says which distro it belongs
+to:
+
+```yaml
+version: 1
+
+distros:
+  debian:
+    container: "debian:trixie-slim"
+
+  debian-12:
+    family: debian
+    container: "debian:bookworm-slim"
+```
+
+An image with `distros: [debian, debian-12]` and the name `myproject-{distro}` is
+then built as `myproject-debian` and `myproject-debian-12`. Both use the package
+lists, the template and the VM disk script of `debian`.
+
+If a package has another name in one version, put it into a bundle of its own. A
+list for `debian-12` replaces the one for `debian`:
+
+```yaml
+bundles:
+  myproject:
+    debian: [gcc, git]
+  myproject-python:
+    debian: [python3.13-dev]
+    debian-12: [python3.11-dev]
+```
+
+In the same way, `templates/Dockerfile.debian-12.j2` and
+`containerdisks/debian-12.sh` are used instead of those for `debian`.
+
+The family doesn't need to be a distro itself: with only `debian-12` and `debian-13`
+the names of all images have the version. It also works for a distro derived from
+another one, such as Rocky Linux with `family: fedora`. The base images and `cross`
+aren't taken from the family.
 
 ### Add a distro
 
@@ -198,6 +240,7 @@ between images, use `image.name` in a condition. The variables are:
 | Variable | |
 |---|---|
 | `image.name`, `image.distro`, `image.arch` | What is built |
+| `image.family` | The [family](#several-versions-of-a-distro) of the distro, without one the distro itself |
 | `image.base_image` | The base image from `distros.yaml` |
 | `image.packages` | All packages, for `cross` with those of the toolchain |
 | `image.cross` | The entry of the architecture in `distros.yaml` (only `cross`) |

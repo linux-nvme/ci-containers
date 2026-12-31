@@ -77,6 +77,7 @@ BUNDLES = dict_of(dict_of(list_of(PACKAGE)))
 DISTRO = record(
     required={},
     optional={
+        "family": NAME,
         "container": IMAGE,
         "containerdisk": IMAGE,
         "grow": record({"partition": PARTITION, "size": SIZE}, {}),
@@ -175,6 +176,8 @@ class Image:
     project: Project
     kind: Kind
     distro: str
+    # The distro it is a version of, or itself.
+    family: str
     name: str
     description: str
     packages: list[str]
@@ -187,6 +190,11 @@ class Image:
     tools: list[Tool] = field(default_factory=list)
     # The image for building a tool, it isn't published.
     staging: bool = False
+
+    @property
+    def distro_names(self) -> list[str]:
+        """Where to look for what belongs to the distro, the first one wins."""
+        return list(dict.fromkeys([self.distro, self.family]))
 
     @property
     def build_dir(self) -> Path:
@@ -531,6 +539,7 @@ class _ImageLoader:
             project=self.project,
             kind=kind,
             distro=distro,
+            family=base.get("family", distro),
             arch=arch,
             name=name,
             description=description,
@@ -544,12 +553,20 @@ class _ImageLoader:
         )
 
     def _packages(self, where: str, bundles: list[str], distro: str) -> list[str]:
-        """The packages of the bundles, each only once."""
+        """The packages of the bundles, each only once.
+
+        The list of the distro itself replaces the one of its family.
+        """
+        family = self.distros[distro].get("family", distro)
         packages: dict[str, None] = {}
         for bundle in bundles:
-            if distro not in self.bundles.get(bundle, {}):
-                raise Error(f"{where}: no bundle '{bundle}' for distro '{distro}'")
-            packages |= dict.fromkeys(self.bundles[bundle][distro])
+            lists = self.bundles.get(bundle, {})
+            if distro not in lists and family not in lists:
+                names = f"'{distro}'"
+                if family != distro:
+                    names += f" or its family '{family}'"
+                raise Error(f"{where}: no bundle '{bundle}' for distro {names}")
+            packages |= dict.fromkeys(lists.get(distro, lists.get(family, [])))
         return list(packages)
 
 
