@@ -23,7 +23,7 @@ FILE = re.compile(
 def test_readme_example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     files = FILE.findall(text)
-    assert len(files) == 4
+    assert len(files) == 3
     for name, content in files:
         path = tmp_path / name
         path.parent.mkdir(exist_ok=True)
@@ -39,7 +39,6 @@ def test_readme_example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     ):
         dockerfile = tmp_path / f"build/myproject-{distro}/Dockerfile"
         lines = dockerfile.read_text(encoding="utf-8").splitlines()
-        assert lines[0] == f"FROM {base}"
-        assert any(
-            "install" in line and f" gcc git {package} " in line for line in lines
-        )
+        assert f"FROM {base}" in lines
+        assert {"gcc", "git", package} <= {line.strip(" \\") for line in lines}
+        assert ("ENV TZ=Europe/Berlin" in lines) == (distro == "debian")

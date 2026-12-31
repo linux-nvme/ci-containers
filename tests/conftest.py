@@ -23,7 +23,7 @@ DISTROS: dict[str, Any] = {
         "containerdisk": "disks/tumbleweed:1",
         "grow": {"partition": "/dev/sda3", "size": "2G"},
     },
-    "other": {"containerdisk": "disks/other:1"},
+    "other": {"container": "other:1", "containerdisk": "disks/other:1"},
     "freebsd": {
         "vm_image": {
             "version": "15",
@@ -53,13 +53,6 @@ BUNDLES: dict[str, Any] = {
     "extra": {"debian": ["make", "jq"]},
 }
 
-# Enough to tell what is rendered, the real ones are in the examples.
-TEMPLATE = """\
-FROM {{ image.base_image }}
-RUN install {{ image.packages | join(" ") }}
-{% include "labels.j2" %}
-"""
-
 type LoadProject = Callable[..., Config]
 
 
@@ -75,9 +68,6 @@ def config_dir(tmp_path: Path) -> Path:
     (directory / "projects").mkdir(parents=True)
     (directory / "t.sh").touch()
     (directory / "templates").mkdir()
-    for name in "debian", "fedora":
-        path = directory / f"templates/Dockerfile.{name}.j2"
-        path.write_text(TEMPLATE, encoding="utf-8")
     write_yaml(directory / "distros.yaml", {"version": 1, "distros": DISTROS})
     write_yaml(directory / "bundles.yaml", {"version": 1, "bundles": BUNDLES})
     return directory

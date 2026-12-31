@@ -200,5 +200,5 @@ have an image for each distro, kind and architecture. `check.yml` lints and test
 
 A release is only a git tag with a release on GitHub. The other repositories use it
 once they update the version in their workflows. It has the workflows,
-`generate` and the scripts for the VM disks, but not the base images, templates and
-packages of their images.
+`generate`, the templates and the scripts for the VM disks, but not the base images
+and packages of their images.

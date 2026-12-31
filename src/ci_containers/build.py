@@ -11,12 +11,20 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound
+from jinja2 import (
+    ChoiceLoader,
+    Environment,
+    FileSystemLoader,
+    PrefixLoader,
+    StrictUndefined,
+    TemplateNotFound,
+)
 
 from .config import ROOT, Config, Image, Kind, Tool
 from .errors import Error
 
-# The templates for all configs: the labels, and the Dockerfile of a VM disk.
+# The templates for all configs. One in the config replaces the one with the same
+# name here, and can extend it as "ci-containers/<name>".
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 SCRIPT_DIR = ROOT / "scripts"
 BIN_DIR = Path("bin")
@@ -50,7 +58,12 @@ def render(image: Image) -> str:
     }[image.kind]
     directory = image.project.directory / "templates"
     env = Environment(
-        loader=FileSystemLoader([directory, TEMPLATE_DIR]),
+        loader=ChoiceLoader(
+            [
+                FileSystemLoader([directory, TEMPLATE_DIR]),
+                PrefixLoader({"ci-containers": FileSystemLoader(TEMPLATE_DIR)}),
+            ]
+        ),
         trim_blocks=True,
         lstrip_blocks=True,
         undefined=StrictUndefined,

@@ -8,7 +8,7 @@ Build, publish and release containers and VM disks for continuous integration
 from simple package lists.
 
 A project has a repository with the configuration of its images. This is a complete
-one, for a container with Debian and one with Fedora. It has four files.
+one, for a container with Debian and one with Fedora. It has two files.
 
 `distros.yaml`, the base images:
 
@@ -20,31 +20,6 @@ distros:
     container: "debian:trixie-slim"
   fedora:
     container: "fedora:45"
-```
-
-`templates/Dockerfile.debian.j2`, the Dockerfile for Debian:
-
-```dockerfile
-FROM {{ image.base_image }}
-
-RUN apt-get update && \
-    apt-get install --no-install-recommends -y {{ image.packages | join(" ") }} && \
-    rm -rf /var/lib/apt/lists/*
-
-WORKDIR /build
-{% include "labels.j2" %}
-```
-
-`templates/Dockerfile.fedora.j2`, the one for Fedora:
-
-```dockerfile
-FROM {{ image.base_image }}
-
-RUN dnf install -y {{ image.packages | join(" ") }} && \
-    dnf clean all
-
-WORKDIR /build
-{% include "labels.j2" %}
 ```
 
 `projects/myproject.yaml`, the images and their packages:
@@ -64,20 +39,30 @@ bundles:
     fedora: [gcc, git, openssl-devel]
 ```
 
-`labels.j2` is part of ci-containers. With ci-containers checked out next to the
-repository, this builds one of the images. It needs Python 3.12 or newer with PyYAML
-and Jinja2, and Docker or Podman:
+With ci-containers checked out next to the repository, this builds one of the
+images. It needs Python 3.12 or newer with PyYAML and Jinja2, and Docker or Podman:
 
 ```
 ../ci-containers/generate build --name myproject-debian
 ```
 
-The base images, the Dockerfiles and the packages are all in this repository, an
-update of ci-containers doesn't change them. For VM disks, ci-containers also has
-the scripts which install the packages.
+ci-containers has the Dockerfile templates for Debian, Fedora, openSUSE Tumbleweed
+and Alpine. The repository can replace or extend them. This optional third file,
+`templates/Dockerfile.debian.j2`, sets the time zone in the Debian container:
 
-The [examples](examples) have more to copy from: templates which also set the
-locale and add tools built from source, openSUSE Tumbleweed and Alpine, cross
+```dockerfile
+{% extends "ci-containers/Dockerfile.debian.j2" %}
+{% block env %}
+{{ super() }}
+ENV TZ=Europe/Berlin
+{% endblock %}
+```
+
+The base images and the packages are in this repository, an update of ci-containers
+doesn't change them. The repository also sets the version of ci-containers, so its
+commit tells how an image was built.
+
+The [examples](examples) have more to copy from: tools built from source, cross
 containers based on Ubuntu, and VM disks for KubeVirt.
 
 ci-containers does the rest with GitHub workflows, which the repository calls:

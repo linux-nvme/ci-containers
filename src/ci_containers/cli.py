@@ -7,7 +7,7 @@
 ci-containers build tool.
 
 Renders the Dockerfiles from the config and builds the images. The config is a
-directory with distros.yaml, templates/ and projects/. The files are created in
+directory with distros.yaml and projects/. The files are created in
 the current directory, in build/ and bin/. This script knows the kinds of images,
 but nothing about the distros and the projects:
 
