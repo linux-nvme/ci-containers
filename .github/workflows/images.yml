@@ -147,11 +147,11 @@ jobs:
       - name: Build the tool
         run: |
           docker load -i image.tar
-          .ci-containers/generate --config "${CONFIG}" tool --docker docker --no-image ${{ matrix.tool }} ${{ matrix.distro }}
+          .ci-containers/generate --config "${CONFIG}" tool --docker docker --no-image --project ${{ matrix.project }} ${{ matrix.tool }} ${{ matrix.distro }}
 
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         with:
-          name: tool-${{ matrix.tool }}-${{ matrix.distro }}
+          name: tool-${{ matrix.staging }}
           path: bin
 
   images_with_tools:
@@ -171,7 +171,7 @@ jobs:
       - name: Download the tools
         uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8
         with:
-          pattern: tool-*-${{ matrix.distro }}
+          pattern: ${{ matrix.tools }}
           merge-multiple: true
           path: bin
 

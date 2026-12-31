@@ -76,14 +76,21 @@ def cmd_build(config: Config, args: argparse.Namespace) -> None:
 
 
 def cmd_tool(config: Config, args: argparse.Namespace) -> None:
-    for image in config.images:
-        for tool, staging in config.staging_images(image):
-            if (tool.name, staging.distro) == (args.tool, args.distro):
-                if not args.no_image:
-                    build.build_image(config, staging, args.docker)
-                build.build_tool(tool, staging, args.docker)
-                return
-    raise Error(f"no image uses '{args.tool}' for distro '{args.distro}'")
+    found = {
+        staging.name: (tool, staging)
+        for image in config.images
+        for tool, staging in config.staging_images(image)
+        if (tool.name, staging.distro) == (args.tool, args.distro)
+        and args.project in (None, image.project.name)
+    }
+    if not found:
+        raise Error(f"no image uses '{args.tool}' for distro '{args.distro}'")
+    if len(found) > 1:
+        raise Error(f"several projects have a tool '{args.tool}', use --project")
+    ((tool, staging),) = found.values()
+    if not args.no_image:
+        build.build_image(config, staging, args.docker)
+    build.build_tool(tool, staging, args.docker)
 
 
 def cmd_matrix(config: Config, args: argparse.Namespace) -> None:
@@ -181,6 +188,11 @@ def build_parser(config: Config) -> argparse.ArgumentParser:
         "--no-image",
         action="store_true",
         help="Don't build the staging image, use the local one",
+    )
+    p.add_argument(
+        "--project",
+        choices=list(config.projects),
+        help="Needed if several projects have a tool with this name",
     )
     p.add_argument("tool")
     p.add_argument("distro", choices=list(config.distros))

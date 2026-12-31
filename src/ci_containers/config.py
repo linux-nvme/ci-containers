@@ -143,13 +143,14 @@ class Tool:
     """A tool which is built from source and copied into images."""
 
     name: str
+    project: str
     bundles: list[str]
     script: Path
     binaries: list[str]
 
     def staging_name(self, distro: str) -> str:
         """Name of the image the tool is built in."""
-        return f"{self.name}-{distro}-staging"
+        return f"{self.project}-{self.name}-{distro}-staging"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -388,6 +389,7 @@ def _load_project(
     tools = {
         tool: Tool(
             name=tool,
+            project=name,
             bundles=spec["bundles"],
             script=_find_script(name, spec["script"], files),
             binaries=spec["binaries"],

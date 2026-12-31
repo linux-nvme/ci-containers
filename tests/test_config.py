@@ -89,7 +89,7 @@ def test_staging_image_is_shared(load_project: LoadProject) -> None:
         images=[image(name="one", tools=["t"]), image(name="two", tools=["t"])],
         tools={"t": tool(bundles=["extra"])},
     )
-    assert [i.name for i in config.images] == ["one", "two", "t-debian-staging"]
+    assert [i.name for i in config.images] == ["one", "two", "proj-t-debian-staging"]
     one, two, staging = config.images
     assert staging.staging
     assert staging.packages == ["make", "jq"]
