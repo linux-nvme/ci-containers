@@ -44,18 +44,32 @@ class Kind(StrEnum):
 
 
 # What the values may be. They end up in shell commands, Dockerfiles, file names
-# and URLs. To allow more later is easy, to allow less breaks existing configs.
+# and URLs, so none can have more than it needs. Characters which can't be seen in a
+# review are never allowed. To allow more later is easy, to allow less breaks
+# existing configs.
 NAME = matching(
     r"[a-z0-9]+((\.|_{1,2}|-+)[a-z0-9]+)*",
     "a name with only a-z and 0-9, and . _ - between them",
 )
-PACKAGE = matching(r"[^\s-]\S*", "one package, without spaces")
+PACKAGE = matching(r"[!-,.-~][!-~]*", "one package, in ASCII and without spaces")
+IMAGE = matching(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*", "the name of an image")
+APT_REPO = matching(r"https?://[A-Za-z0-9._:/~%+-]+", "a URL with http or https")
+VM_URL = matching(r"https://[A-Za-z0-9._:/~%+{}-]+", "a URL with https")
+SHA512 = matching(r"[0-9a-f]{128}", "a SHA-512 checksum in hex")
+VERSION = matching(r"[A-Za-z0-9][A-Za-z0-9._-]*", "a version")
 BINARY = matching(r"[A-Za-z0-9_][A-Za-z0-9._+-]*", "a file name without a directory")
-LINE = matching(r"[^\r\n]*", "a single line")
 LABEL = matching(r"[A-Za-z0-9][A-Za-z0-9._/-]*", "the name of a label")
 AGE = matching(r"[1-9][0-9]*[dw]", "a number of days or weeks, such as 10d or 2w")
 SIZE = matching(r"[1-9][0-9]*[MGT]", "a size, such as 500M or 2G")
 PARTITION = matching(r"/dev/[a-z0-9]+", "a partition, such as /dev/sda3")
+
+
+def LINE(where: str, value: Any) -> None:
+    """Text for people, e.g. without characters which change its direction."""
+    text(where, value)
+    if not value.isprintable():
+        raise Error(f"{where}: has to be a single line of printable characters")
+
 
 # What the config files may have. Whether e.g. a bundle exists is checked later,
 # when all files are loaded.
@@ -63,13 +77,13 @@ BUNDLES = dict_of(dict_of(list_of(PACKAGE)))
 DISTRO = record(
     required={},
     optional={
-        "container": text,
-        "containerdisk": text,
+        "container": IMAGE,
+        "containerdisk": IMAGE,
         "grow": record({"partition": PARTITION, "size": SIZE}, {}),
-        "vm_image": record({"url": text, "sha512": text}, {"version": text}),
+        "vm_image": record({"url": VM_URL, "sha512": SHA512}, {"version": VERSION}),
         "cross": dict_of(
             record(
-                {"dpkg_arch": NAME, "apt_repo": PACKAGE, "packages": list_of(PACKAGE)},
+                {"dpkg_arch": NAME, "apt_repo": APT_REPO, "packages": list_of(PACKAGE)},
                 {},
             ),
             NAME,
@@ -378,7 +392,7 @@ def _load_project(
             name=tool,
             project=name,
             bundles=spec["bundles"],
-            script=_find_script(name, spec["script"], files),
+            script=_find_script(name, spec["script"], files, directory),
             binaries=spec["binaries"],
         )
         for tool, spec in data.get("tools", {}).items()
@@ -402,11 +416,13 @@ def _load_project(
     )
 
 
-def _find_script(project: str, script: str, files: list[Path]) -> Path:
-    """The script of a tool, it is next to the config files of the project."""
+def _find_script(project: str, script: str, files: list[Path], directory: Path) -> Path:
+    """The script of a tool, its path is relative to the config files."""
     path = files[0].parent / script
     if not path.is_file():
         raise Error(f"{project}: {path} is missing")
+    if not path.resolve().is_relative_to(directory.resolve()):
+        raise Error(f"{project}: {path} is outside of the config")
     return path
 
 

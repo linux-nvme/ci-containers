@@ -22,7 +22,7 @@ mkdir -p "$workdir"
 trap 'rm -rf "$workdir"' EXIT
 
 echo "Fetching ${url} ..."
-curl -fL --retry 5 --retry-delay 10 -o "${workdir}/image.xz" "$url"
+curl -fL --proto '=https' --retry 5 --retry-delay 10 -o "${workdir}/image.xz" "$url"
 
 echo "Verifying sha512 ..."
 echo "${sha512}  ${workdir}/image.xz" | sha512sum -c -
