@@ -9,9 +9,9 @@ Set all of these: images inherit the labels of their base image, e.g.
 Tumbleweed sets its own title, source, url and vendor.
 #}
 
-LABEL org.opencontainers.image.title="{{ image.name }}" \
-      org.opencontainers.image.description="{{ image.description }}"
+LABEL org.opencontainers.image.title={{ image.name | label }} \
+      org.opencontainers.image.description={{ image.description | label }}
 {%- for key, value in labels.items() %} \
-      {{ key }}="{{ value }}"
+      {{ key }}={{ value | label }}
 {%- endfor %}
 

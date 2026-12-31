@@ -9,6 +9,7 @@ A check gets a value and its place in the config, and raises an error which
 names the place if the value is wrong.
 """
 
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -25,6 +26,17 @@ def text(where: str, value: Any) -> None:
         raise _wrong_type(where, "a string", value)
 
 
+def matching(pattern: str, expected: str) -> Check:
+    """A string which matches the pattern as a whole."""
+
+    def check_match(where: str, value: Any) -> None:
+        text(where, value)
+        if not re.fullmatch(pattern, value):
+            raise Error(f"{where}: has to be {expected}, but is {value!r}")
+
+    return check_match
+
+
 def list_of(check: Check) -> Check:
     """A list, `check` is for its items."""
 
@@ -37,11 +49,12 @@ def list_of(check: Check) -> Check:
     return check_list
 
 
-def dict_of(check: Check) -> Check:
+def dict_of(check: Check, key_check: Check = text) -> Check:
     """A mapping with any keys, `check` is for its values."""
 
     def check_dict(where: str, value: Any) -> None:
         for key, item in _items(where, value):
+            key_check(f"{where}, key {key}", key)
             check(f"{where}, {key}", item)
 
     return check_dict

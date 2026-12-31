@@ -18,7 +18,7 @@ from typing import Any
 import yaml
 
 from .errors import Error
-from .schema import Check, dict_of, list_of, record, text
+from .schema import Check, dict_of, list_of, matching, record, text
 
 # The checkout of ci-containers.
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,22 +39,40 @@ class Kind(StrEnum):
     CONTAINERDISK = "containerdisk"
 
 
+# What the values may be. They end up in shell commands, Dockerfiles, file names
+# and URLs. To allow more later is easy, to allow less breaks existing configs.
+NAME = matching(
+    r"[a-z0-9]+((\.|_{1,2}|-+)[a-z0-9]+)*",
+    "a name with only a-z and 0-9, and . _ - between them",
+)
+PACKAGE = matching(r"[^\s-]\S*", "one package, without spaces")
+BINARY = matching(r"[A-Za-z0-9_][A-Za-z0-9._+-]*", "a file name without a directory")
+LINE = matching(r"[^\r\n]*", "a single line")
+LABEL = matching(r"[A-Za-z0-9][A-Za-z0-9._/-]*", "the name of a label")
+AGE = matching(r"[1-9][0-9]*[dw]", "a number of days or weeks, such as 10d or 2w")
+SIZE = matching(r"[1-9][0-9]*[MGT]", "a size, such as 500M or 2G")
+PARTITION = matching(r"/dev/[a-z0-9]+", "a partition, such as /dev/sda3")
+
 # What the config files may have. Whether e.g. a bundle exists is checked later,
 # when all files are loaded.
-BUNDLES = dict_of(dict_of(list_of(text)))
+BUNDLES = dict_of(dict_of(list_of(PACKAGE)))
 DISTRO = record(
     required={},
     optional={
         "container": text,
         "containerdisk": text,
-        "grow": record({"partition": text, "size": text}, {}),
+        "grow": record({"partition": PARTITION, "size": SIZE}, {}),
         "vm_image": record({"url": text, "sha512": text}, {"version": text}),
         "cross": dict_of(
-            record({"dpkg_arch": text, "apt_repo": text, "packages": list_of(text)}, {})
+            record(
+                {"dpkg_arch": NAME, "apt_repo": PACKAGE, "packages": list_of(PACKAGE)},
+                {},
+            ),
+            NAME,
         ),
     },
 )
-DISTROS_FILE = record({"distros": dict_of(DISTRO)}, {})
+DISTROS_FILE = record({"distros": dict_of(DISTRO, NAME)}, {})
 BUNDLES_FILE = record({"bundles": BUNDLES}, {})
 PROJECT_FILE = record(
     required={},
@@ -63,7 +81,7 @@ PROJECT_FILE = record(
             record(
                 required={
                     "name": text,
-                    "description": text,
+                    "description": LINE,
                     "distros": list_of(text),
                 },
                 optional={
@@ -71,7 +89,7 @@ PROJECT_FILE = record(
                     "bundles": list_of(text),
                     "tools": list_of(text),
                     "arches": list_of(text),
-                    "foreign_packages": list_of(text),
+                    "foreign_packages": list_of(PACKAGE),
                 },
             )
         ),
@@ -81,10 +99,11 @@ PROJECT_FILE = record(
                 required={
                     "bundles": list_of(text),
                     "script": text,
-                    "binaries": list_of(text),
+                    "binaries": list_of(BINARY),
                 },
                 optional={},
-            )
+            ),
+            NAME,
         ),
         "registry": record(
             required={},
@@ -92,10 +111,10 @@ PROJECT_FILE = record(
                 "url": text,
                 "tags": list_of(text),
                 "release_tags": list_of(text),
-                "cleanup_after": text,
+                "cleanup_after": AGE,
             },
         ),
-        "labels": dict_of(text),
+        "labels": dict_of(LINE, LABEL),
     },
 )
 # The keys of an image which only one kind has.
@@ -255,7 +274,9 @@ def load_files(
             data = {}
         if not isinstance(data, dict):
             raise Error(f"{path}: has to be a mapping")
-        if version is not None and data.pop("version", None) != version:
+        found = data.pop("version", None)
+        # In Python True is 1.
+        if version is not None and (isinstance(found, bool) or found != version):
             raise Error(f"{path}: needs 'version: {version}'")
         check(str(path), data)
         for key, value in data.items():
@@ -312,6 +333,8 @@ def load_config(directory: Path) -> Config:
         )
     distros_file = directory / "distros.yaml"
     distros = load_files([distros_file], DISTROS_FILE, FORMAT_VERSION)["distros"]
+    for name, distro in distros.items():
+        _check_distro(f"{distros_file}: distros, {name}", distro)
     bundles: Bundles = {}
     bundles_file = directory / "bundles.yaml"
     if bundles_file.is_file():
@@ -325,6 +348,7 @@ def load_config(directory: Path) -> Config:
         if not path.is_dir() and path.suffix != ".yaml":
             raise Error(f"{path}: neither a directory nor a .yaml file")
         name = path.stem
+        NAME(f"{path}: the name of the project", name)
         if name in projects:
             raise Error(f"{name}: both a file and a directory")
         files = sorted(path.glob("*.yaml")) if path.is_dir() else [path]
@@ -334,6 +358,14 @@ def load_config(directory: Path) -> Config:
 
     _check_images(images)
     return Config(distros=distros, projects=projects, images=images)
+
+
+def _check_distro(where: str, distro: dict[str, Any]) -> None:
+    """Keys which have no effect together."""
+    if "grow" in distro and "containerdisk" not in distro:
+        raise Error(f"{where}: 'grow' needs a 'containerdisk'")
+    if "vm_image" in distro and "containerdisk" in distro:
+        raise Error(f"{where}: can't have both 'containerdisk' and 'vm_image'")
 
 
 def format_text(where: str, template: str, **values: str) -> str:
@@ -474,7 +506,7 @@ class _ImageLoader:
             cross = base["cross"][arch]
             packages += cross["packages"]
             packages += [
-                f"{package}:{cross['dpkg_arch']}"
+                _foreign_package(package, cross["dpkg_arch"])
                 for package in spec.get("foreign_packages", [])
             ]
 
@@ -526,7 +558,16 @@ class _ImageLoader:
         return list(packages)
 
 
+def _foreign_package(package: str, arch: str) -> str:
+    """The package for another arch, apt wants <name>:<arch>=<version>."""
+    match = re.fullmatch(r"([^=/]*)(.*)", package)
+    assert match
+    return f"{match[1]}:{arch}{match[2]}"
+
+
 def _check_images(images: list[Image]) -> None:
+    for image in images:
+        NAME(f"{image.project.name}: image name", image.name)
     for name, count in Counter(image.name for image in images).items():
         if count > 1:
             raise Error(f"image '{name}' is defined more than once")

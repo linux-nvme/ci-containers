@@ -6,6 +6,7 @@
 """Render the Dockerfiles and build the images and tools."""
 
 import os
+import re
 import shlex
 import subprocess
 from collections.abc import Mapping
@@ -68,6 +69,9 @@ def render(image: Image) -> str:
         lstrip_blocks=True,
         undefined=StrictUndefined,
     )
+    # Packages can have e.g. a > in front of the version.
+    env.filters["quote"] = shlex.quote
+    env.filters["label"] = _quote_label
     try:
         return env.get_template(template).render(
             image=image, labels=image.project.labels, binaries=image.binaries
@@ -75,6 +79,11 @@ def render(image: Image) -> str:
     except TemplateNotFound as e:
         path = directory / str(e.name)
         raise Error(f"image '{image.name}': {path} is missing") from None
+
+
+def _quote_label(value: str) -> str:
+    """The value of a label in a Dockerfile, without replacing variables."""
+    return '"' + re.sub(r'([\\"$])', r"\\\1", value) + '"'
 
 
 def write_dockerfile(image: Image) -> None:

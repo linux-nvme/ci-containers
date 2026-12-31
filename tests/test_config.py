@@ -44,6 +44,26 @@ def test_cross(load_project: LoadProject) -> None:
     assert img.packages == ["git", "gcc-ppc64le", "libc-dev:ppc64el"]
 
 
+@pytest.mark.parametrize(
+    ("package", "expected"),
+    [
+        ("foo=1.2", "foo:ppc64el=1.2"),
+        ("foo=1:2.0", "foo:ppc64el=1:2.0"),
+        ("foo/noble-updates", "foo:ppc64el/noble-updates"),
+    ],
+)
+def test_foreign_package_version(
+    load_project: LoadProject, package: str, expected: str
+) -> None:
+    spec = image(
+        kind="cross",
+        foreign_packages=[package],
+        distros=["ubuntu"],
+        arches=["ppc64le"],
+    )
+    assert load_project(images=[spec]).images[0].packages[-1] == expected
+
+
 def test_containerdisk(load_project: LoadProject) -> None:
     spec = image(kind="containerdisk", bundles=["base"])
     (img,) = load_project(images=[spec]).images
@@ -164,6 +184,17 @@ def test_project_directory(config_dir: Path) -> None:
         ({"labels": {"a": 1.0}}, "labels, a: has to be a string, put quotes"),
         ({"labels": {True: "x"}}, "key True: has to be a string, put quotes"),
         ({"images": [image(tools=["t"])]}, "unknown tool 't'"),
+        ({"version": True}, "needs 'version: 1'"),
+        ({"images": [image(name="A b")]}, "image name: has to be a name with only"),
+        ({"images": [image(description="a\nb")]}, "description: has to be a single"),
+        ({"labels": {"a": "x\ny"}}, "labels, a: has to be a single line"),
+        ({"labels": {"a b": "x"}}, "key a b: has to be the name of a label"),
+        ({"bundles": {"b": {"debian": ["make bash"]}}}, "has to be one package"),
+        ({"bundles": {"b": {"debian": ["--force"]}}}, "has to be one package"),
+        ({"bundles": {"b": {"debian": [""]}}}, "has to be one package"),
+        ({"tools": {"T": tool()}}, "tools, key T: has to be a name"),
+        ({"tools": {"t": tool(binaries=["../t"])}}, "has to be a file name"),
+        ({"registry": {"cleanup_after": "one week"}}, "has to be a number of days"),
         ({"images": [image(), image()]}, "'proj-debian' is defined more than once"),
         (
             {
@@ -225,6 +256,36 @@ def test_invalid_distro(config_dir: Path) -> None:
     distros = {"x": {"contaner": "x"}}
     write_yaml(config_dir / "distros.yaml", {"version": 1, "distros": distros})
     with pytest.raises(Error, match="distros, x: unknown key 'contaner'"):
+        load_config(config_dir)
+
+
+@pytest.mark.parametrize(
+    ("distro", "message"),
+    [
+        ({"container": "x", "grow": {"partition": "/dev/a1", "size": "2G"}}, "needs a"),
+        (
+            {"containerdisk": "x", "vm_image": {"url": "x", "sha512": "x"}},
+            "can't have both",
+        ),
+        (
+            {"containerdisk": "x", "grow": {"partition": "/dev/a1", "size": "a lot"}},
+            "size: has to be a size",
+        ),
+        (
+            {"containerdisk": "x", "grow": {"partition": "a1", "size": "2G"}},
+            "has to be a partition",
+        ),
+    ],
+)
+def test_distro_keys(config_dir: Path, distro: dict[str, Any], message: str) -> None:
+    write_yaml(config_dir / "distros.yaml", {"version": 1, "distros": {"x": distro}})
+    with pytest.raises(Error, match=f"distros, x.*{message}"):
+        load_config(config_dir)
+
+
+def test_project_name(config_dir: Path) -> None:
+    (config_dir / "projects/My project").mkdir()
+    with pytest.raises(Error, match="the name of the project: has to be a name"):
         load_config(config_dir)
 
 

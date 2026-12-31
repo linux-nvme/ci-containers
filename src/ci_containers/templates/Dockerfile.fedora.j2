@@ -16,7 +16,7 @@ RUN dnf update -y && \
     dnf install -y glibc-langpack-en tzdata && \
     dnf install -y \
 {% for pkg in image.packages %}
-    {{ pkg }} \
+    {{ pkg | quote }} \
 {% endfor %}
     && dnf clean all && \
     rm -rf /var/cache/dnf/* /tmp/* /var/tmp/*
