@@ -11,7 +11,7 @@ with:
 ```
 distros.yaml          base images, VM images and cross toolchains
 bundles.yaml          package lists for all projects, optional
-templates/            the Dockerfile of each distro
+templates/            own Dockerfile templates, optional
 containerdisks/       own scripts to install into a VM disk, optional
 projects/
   nvmetcli.yaml       a project in one file: its images and package lists
@@ -132,9 +132,12 @@ explicit change. Tumbleweed is a rolling release and always the latest.
 
 A new distro needs an entry in `distros.yaml`, and depending on the kind:
 
-- `container`: a template, `templates/Dockerfile.<distro>.j2`. Start with the one
-  of a distro with the same package manager.
-- `cross`: a template, `templates/Dockerfile.<distro>-cross.j2`.
+- `container`: a template, `templates/Dockerfile.<distro>.j2`. ci-containers has
+  those for `debian`, `fedora`, `tumbleweed` and `alpine`, see
+  [Templates](#templates). For another one, start with that of a distro with the same
+  package manager.
+- `cross`: a template, `templates/Dockerfile.<distro>-cross.j2`. ci-containers has
+  the one for `ubuntu`.
 - `containerdisk`: a script, `containerdisks/<distro>.sh`. It runs as root in the VM
   disk and gets the packages to install as arguments. ci-containers has those for
   `debian`, `fedora` and `tumbleweed`, see [Scripts for the VM
@@ -145,7 +148,46 @@ build that one. A test fails if a distro or an architecture is missing there.
 
 ## Templates
 
-The templates are written in [Jinja](https://jinja.palletsprojects.com). They get:
+The Dockerfiles are made from [Jinja](https://jinja.palletsprojects.com) templates.
+Those in
+[src/ci_containers/templates](https://github.com/linux-nvme/ci-containers/tree/main/src/ci_containers/templates)
+are part of ci-containers. They set an English UTF-8 locale and UTC as the time zone,
+and install the packages and the [tools](#tools).
+
+A file with the same name in `templates/` of the configuration is used instead. It
+can extend the one of ci-containers, with `ci-containers/` in front of the name, and
+change only some of its blocks:
+
+| Block | |
+|---|---|
+| `env` | The locale and the time zone |
+| `install` | The installation of the packages |
+| `extra` | Empty, for additional steps after the installation |
+
+`{{ super() }}` keeps the content of the block. For example, to set another time zone
+and add a user to all Debian containers, `templates/Dockerfile.debian.j2`:
+
+```dockerfile
+{% extends "ci-containers/Dockerfile.debian.j2" %}
+
+{% block env %}
+{{ super() }}
+ENV TZ=Europe/Berlin
+{% endblock %}
+
+{% block extra %}
+RUN useradd --create-home ci
+{% endblock %}
+```
+
+Without `extends` the file replaces the whole template. It has to end with
+`{% include "labels.j2" %}`, and doesn't get later fixes from ci-containers.
+
+`labels.j2` and the `Dockerfile.containerdisk.j2` of the VM disks can be replaced as
+well, but have no blocks.
+
+A template applies to all images of the distro in the repository. For a difference
+between images, use `image.name` in a condition. The variables are:
 
 | Variable | |
 |---|---|
@@ -155,11 +197,7 @@ The templates are written in [Jinja](https://jinja.palletsprojects.com). They ge
 | `image.cross` | The entry of the architecture in `distros.yaml` (only `cross`) |
 | `binaries` | The binaries of the [tools](#tools), they are in `bin/` |
 
-A misspelled variable is an error. Each template has to end with
-`{% include "labels.j2" %}`.
-
-`labels.j2`, and `Dockerfile.containerdisk.j2` for the VM disks, are part of
-ci-containers. A file with the same name in `templates/` replaces them.
+A misspelled variable is an error.
 
 ## Scripts for the VM disks
 
@@ -186,25 +224,24 @@ If the workflow for pull requests only runs for some `paths`, they have to inclu
 
 ## Keep it up to date
 
-The commit of the repository says what is in an image: the base images, the
-templates and the packages. An update of ci-containers doesn't change them. It can
-change how the packages are installed into a VM disk, and the commit also has the
-version of ci-containers. So there are two kinds of updates:
+The commit of the repository says what is in an image: it has the base images, the
+packages and the version of ci-containers. An update of ci-containers can change how
+an image is built, but not the base images and packages. So there are two kinds of
+updates:
 
 | Update | How |
 |---|---|
-| ci-containers: the workflows, `generate` and the scripts for the VM disks | Dependabot opens a pull request |
-| The distros, templates and packages | Change them in the repository |
+| ci-containers: the workflows, `generate`, the templates and the scripts for the VM disks | Dependabot opens a pull request |
+| The distros and packages, and own templates and scripts | Change them in the repository |
 
 For a new version of a distro, change its base images in `distros.yaml`, for Fedora
 both `container` and `containerdisk`. A `vm_image` also needs the checksum of the
 new image. The pull request builds the images and shows whether a package was
 renamed or removed.
 
-ci-containers keeps the files in `examples/` up to date and builds them for each
+ci-containers keeps the distros in `examples/` up to date and builds them for each
 change. To see what is different there, with both repositories next to each other:
 
 ```
-diff -ru templates ../ci-containers/examples/templates
 diff -u distros.yaml ../ci-containers/examples/distros.yaml
 ```

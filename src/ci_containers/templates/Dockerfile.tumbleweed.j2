@@ -6,10 +6,13 @@
 FROM {{ image.base_image }}
 
 ARG TARGETPLATFORM
+{% block env %}
 ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
-ENV TZ=Europe/Berlin
+ENV TZ=UTC
+{% endblock %}
 
+{% block install %}
 RUN zypper --non-interactive refresh && \
     zypper --non-interactive install --no-recommends \
         glibc-locale-base \
@@ -20,10 +23,13 @@ RUN zypper --non-interactive refresh && \
 {% endfor %}
     && zypper clean --all && \
     rm -rf /var/cache/zypp/* /tmp/* /var/tmp/*
+{% endblock %}
 
 {% if binaries %}
 COPY --chmod=755 {% for name in binaries %}bin/{{ name }} {% endfor %}/usr/bin
 {% endif %}
 
+{% block extra %}
+{% endblock %}
 WORKDIR /build
 {% include "labels.j2" %}

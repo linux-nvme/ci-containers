@@ -138,7 +138,7 @@ class Project:
     """The settings of a project."""
 
     name: str
-    # The directory with the config, it has the templates.
+    # The directory with the config, it can have own templates.
     directory: Path
     # The GitHub repository with the config of the project.
     repository: str

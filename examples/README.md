@@ -9,7 +9,6 @@ your project, see [Adding a project](../docs/adding-a-project.md).
 | | |
 |---|---|
 | [distros.yaml](distros.yaml) | The base images, VM images and cross toolchains |
-| [templates/](templates) | The Dockerfile of each distro |
 | [bundles.yaml](bundles.yaml) | The packages [blktests-ci](https://github.com/linux-blktests/blktests-ci) needs in a VM |
 | [projects/example/](projects/example) | A project with all kinds of images, and a tool which is built from source |
 

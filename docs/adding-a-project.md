@@ -14,7 +14,6 @@ In the end it has these files:
 .gitignore            build/ and bin/, which generate creates
 distros.yaml          the base images
 bundles.yaml          packages for several projects, optional
-templates/            the Dockerfile of each distro
 projects/
   myproject.yaml      the images and their packages
 ```
@@ -26,13 +25,14 @@ Start with those of the
 ci-containers checked out next to the new repository:
 
 ```
-cp -r ../ci-containers/examples/{distros.yaml,bundles.yaml,templates} .
+cp ../ci-containers/examples/{distros.yaml,bundles.yaml} .
 printf '/build/\n/bin/\n' > .gitignore
 ```
 
-Remove the distros you don't need from `distros.yaml` and `templates/`. For
-containers only, `bundles.yaml` isn't needed. The files are yours from then on,
-change them as you like.
+Remove the distros you don't need from `distros.yaml`. For containers only,
+`bundles.yaml` isn't needed. The files are yours from then on, change them as you
+like. ci-containers has the Dockerfiles, which can be
+[replaced or extended](configuration.md#templates).
 [Keep them up to date](configuration.md#keep-it-up-to-date) describes how to get
 later changes.
 

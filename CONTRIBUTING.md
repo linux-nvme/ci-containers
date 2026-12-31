@@ -9,12 +9,13 @@ an idea, open an [issue](https://github.com/linux-nvme/ci-containers/issues).
 - **A package or an image:** change it in the repository of the project, for
   nvme-cli and nvmetcli this is
   [linux-nvme/containers](https://github.com/linux-nvme/containers).
-- **A distro or a template:** ci-containers only has those of the
-  [examples](examples), from which other repositories start. They have copies, so
-  a fix here has to be made there as well. See
+- **How an image is built:** the
+  [Dockerfile templates](src/ci_containers/templates) and the
+  [scripts for the VM disks](scripts/containerdisks) are used by all repositories.
+  They have to work for any project, settings of a project don't belong there.
+- **A distro:** ci-containers only has the base images of the [examples](examples),
+  from which other repositories start. See
   [Add a distro](docs/configuration.md#add-a-distro).
-- **How packages get into a VM disk:** the scripts in
-  [scripts/containerdisks](scripts/containerdisks) are used by all repositories.
 - **A new project:** follow [Adding a project](docs/adding-a-project.md).
 - **The code of `generate`:** the setup and the checks are in
   [Building locally](docs/building.md#working-on-generate). Add a test for a

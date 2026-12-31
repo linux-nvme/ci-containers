@@ -6,6 +6,7 @@
 """The commands, with a small project, and the example."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +31,7 @@ def checkout(
         images=[
             image(distros=["debian", "fedora"]),
             image(name="tooled", tools=["t"]),
+            image(name="own", distros=["other"], bundles=["base"]),
             image(
                 name="disk-{distro}",
                 kind="containerdisk",
@@ -101,7 +103,7 @@ def test_install_scripts_exist() -> None:
 def test_list(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["list", "--project", "proj", "--kind", "container"]) == 0
     names = [line.split()[0] for line in capsys.readouterr().out.splitlines()]
-    assert names == ["proj-debian", "proj-fedora", "tooled"]
+    assert names == ["proj-debian", "proj-fedora", "tooled", "own"]
 
 
 @pytest.mark.usefixtures("checkout")
@@ -197,16 +199,60 @@ def test_own_install_script(checkout: Path, distro: str) -> None:
 @pytest.mark.parametrize(
     ("name", "missing"),
     [
-        ("proj-fedora", "templates/Dockerfile.fedora.j2"),
+        ("own", "templates/Dockerfile.other.j2"),
         ("disk-other", "containerdisks/other.sh"),
     ],
 )
+@pytest.mark.usefixtures("checkout")
 def test_missing_file(
-    checkout: Path, capsys: pytest.CaptureFixture[str], name: str, missing: str
+    capsys: pytest.CaptureFixture[str], name: str, missing: str
 ) -> None:
-    (checkout / missing).unlink(missing_ok=True)
     assert cli.main(["prepare", "--name", name]) == 1
     assert capsys.readouterr().err == f"error: image '{name}': {missing} is missing\n"
+
+
+def render_own(checkout: Path, distro: str, name: str, template: str) -> list[str]:
+    """The Dockerfile of an image, with a template in the config."""
+    path = checkout / f"templates/Dockerfile.{distro}.j2"
+    path.write_text(template, encoding="utf-8")
+    assert cli.main(["generate", "--name", name]) == 0
+    text = (checkout / f"build/{name}/Dockerfile").read_text(encoding="utf-8")
+    return text.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("distro", "name"), [("debian", "proj-debian"), ("other", "own")]
+)
+def test_own_template(checkout: Path, distro: str, name: str) -> None:
+    """A config can replace the templates of ci-containers, and add some."""
+    lines = render_own(checkout, distro, name, "FROM {{ image.base_image }}\n# own")
+    assert lines[1:] == ["# own"]
+
+
+def test_extended_template(checkout: Path) -> None:
+    """A template can extend the one it replaces."""
+    default = build.render(load_config(Path()).images[0]).splitlines()
+    lines = render_own(
+        checkout,
+        "debian",
+        "proj-debian",
+        '{% extends "ci-containers/Dockerfile.debian.j2" %}\n'
+        "{% block env %}\n{{ super() }}\nENV A=b\n{% endblock %}\n"
+        "{% block extra %}\nRUN {{ image.name }}\n{% endblock %}\n",
+    )
+    added = ["ENV A=b", "RUN proj-debian"]
+    assert [line for line in lines if line in added] == added
+    assert [line for line in lines if line and line not in added] == [
+        line for line in default if line
+    ]
+
+
+@pytest.mark.parametrize("path", sorted(build.TEMPLATE_DIR.glob("Dockerfile.*")))
+def test_blocks(path: Path) -> None:
+    """All templates can be extended in the same way."""
+    if path.name != "Dockerfile.containerdisk.j2":
+        blocks = re.findall(r"{% block (\w+) %}", path.read_text(encoding="utf-8"))
+        assert blocks == ["env", "install", "extra"]
 
 
 def test_own_labels(checkout: Path) -> None:
