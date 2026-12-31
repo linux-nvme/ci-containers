@@ -19,7 +19,9 @@ projects/
 ```
 
 `generate` checks the configuration each time it runs. All single values are
-strings, so put quotes around something like `"1.0"` or `"yes"`.
+strings, so put quotes around something like `"1.0"` or `"yes"`. The names of projects,
+images, tools and distros only have the characters a-z and 0-9, and `.`, `_` or `-`
+between them.
 
 ## Projects
 
@@ -59,6 +61,12 @@ for `cross` for each arch.
 Package lists, one for each distro. A package can be in several bundles of an
 image. The bundles of a project can't be used by other projects.
 
+An entry is one package, in any form the package manager of the distro takes. This
+can also have a version, such as `gcc=4:14.2.0-1` for Debian or `gcc-15.1.1` for
+Fedora. But most distros soon remove old versions from their servers, and then the
+build fails. To keep using the same packages, use a released image: it is never
+changed or deleted, and has a signed list of its packages.
+
 ### tools
 
 A tool is a program which is built from source and then copied into the images
@@ -87,7 +95,7 @@ The defaults fit for a repository on GitHub, so normally nothing is needed here:
 | `url` | `ghcr.io/<owner>/<repository>` | Where to publish. The workflows can only log in to `ghcr.io` |
 | `tags` | `[next]` | Tags of each build |
 | `release_tags` | `["{version}", latest]` | Additional tags of a release |
-| `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a build which wasn't released |
+| `cleanup_after` | `1w` | Age after which the [cleanup](workflows.md#cleanup) deletes a build which wasn't released, in days or weeks: `10d`, `2w` |
 
 `<owner>/<repository>` is the GitHub repository with the projects, so an image is
 for example `ghcr.io/linux-nvme/containers/nvme-cli-debian`. It comes from the
@@ -197,7 +205,8 @@ between images, use `image.name` in a condition. The variables are:
 | `image.cross` | The entry of the architecture in `distros.yaml` (only `cross`) |
 | `binaries` | The binaries of the [tools](#tools), they are in `bin/` |
 
-A misspelled variable is an error.
+A misspelled variable is an error. Write a package as `{{ pkg | quote }}`, so that the
+shell doesn't interpret a character like `>` in it.
 
 ## Scripts for the VM disks
 

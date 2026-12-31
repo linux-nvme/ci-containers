@@ -16,7 +16,7 @@ RUN apk update && \
     apk add musl-locales tzdata && \
     apk add \
 {% for pkg in image.packages %}
-    {{ pkg }} \
+    {{ pkg | quote }} \
 {% endfor %}
     && apk cache clean && \
     rm -rf /var/cache/apk/* /tmp/* /var/tmp/*

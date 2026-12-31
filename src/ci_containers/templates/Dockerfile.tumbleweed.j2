@@ -19,7 +19,7 @@ RUN zypper --non-interactive refresh && \
         timezone && \
     zypper --non-interactive install --no-recommends \
 {% for pkg in image.packages %}
-    {{ pkg }} \
+    {{ pkg | quote }} \
 {% endfor %}
     && zypper clean --all && \
     rm -rf /var/cache/zypp/* /tmp/* /var/tmp/*

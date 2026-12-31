@@ -99,6 +99,18 @@ def test_install_scripts_exist() -> None:
             assert build.install_script(img) == script
 
 
+def test_render_quotes(load_project: LoadProject) -> None:
+    """The shell and Docker see the values as they are in the config."""
+    config = load_project(
+        images=[image(name="a", description='"x" $HOME \\', bundles=["b"])],
+        bundles={"b": {"debian": ["gcc>=14", "make=4.4-1", "$(id)"]}},
+        labels={"l": "$x"},
+    )
+    lines = [line.strip(" \\") for line in build.render(config.images[0]).splitlines()]
+    assert {"'gcc>=14'", "make=4.4-1", "'$(id)'", 'l="\\$x"'} <= set(lines)
+    assert r'org.opencontainers.image.description="\"x\" \$HOME \\"' in lines
+
+
 @pytest.mark.usefixtures("checkout")
 def test_list(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["list", "--project", "proj", "--kind", "container"]) == 0
