@@ -136,6 +136,27 @@ updates:
 All other images, in the jobs `images` and `containerdisks`, start directly
 after the first stage. When an image fails, the others are still built.
 
+## Security
+
+Whoever can change an image can change what is built in it. The workflows are made
+to limit this to what a review can see:
+
+- Pull requests run with a token which can only read, and publish nothing.
+- Only the jobs which publish an image can push and sign. The tools are built in
+  jobs without these permissions.
+- The configuration can only have the characters it needs, see
+  [Configuration](configuration.md#projects). All actions are pinned to a commit.
+- Each image has a signed attestation, and a release checks it.
+
+Some things are up to the repository:
+
+- Protect `main` and the tags `v*`, and review each change, also those of
+  Dependabot.
+- Pin the sources a tool is built from to a commit, and ci-containers to a version.
+- The packages and base images are trusted. When a VM disk is built, the packages
+  run their install scripts as root on the runner, in the job which publishes the
+  disk.
+
 ## Pull requests
 
 `pr.yml` builds all images, but publishes nothing. A successful build of a VM
