@@ -38,6 +38,18 @@ def test_steps(path: Path) -> None:
         assert uses.startswith("./") or re.search(r"@[0-9a-f]{40}$", uses)
 
 
+@pytest.mark.parametrize(
+    "path", FILES + ACTIONS, ids=lambda path: str(path.parent.name)
+)
+def test_no_cache(path: Path) -> None:
+    """Any job of a build can write to the cache, so none may use what is in it."""
+    for step in steps(path):
+        action = step.get("uses", "").partition("@")[0]
+        assert action not in ("actions/cache", "docker/setup-qemu-action")
+        if action == "docker/setup-buildx-action":
+            assert step["with"]["cache-binary"] is False
+
+
 @pytest.mark.parametrize("name", ["images", "release", "registry"])
 def test_no_token_in_checkout(name: str) -> None:
     for step in steps(ROOT / f".github/workflows/{name}.yml"):
