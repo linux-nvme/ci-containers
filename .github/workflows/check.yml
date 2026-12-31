@@ -21,7 +21,8 @@ on:
       - 'examples/**'
       # The tests run its example.
       - README.md
-      - .github/workflows/check.yml
+      # The tests check the workflows.
+      - '.github/**'
 
 permissions:
   contents: read

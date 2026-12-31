@@ -52,6 +52,7 @@ jobs:
         with:
           # For the tag of the previous release.
           fetch-depth: 0
+          persist-credentials: false
 
       # The version of ci-containers this workflow is from.
       - name: Check out ci-containers
