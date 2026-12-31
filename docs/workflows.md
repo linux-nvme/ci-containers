@@ -181,10 +181,10 @@ A git tag alone doesn't start a release.
 `cleanup.yml` runs every Sunday and deletes the builds which were never
 released and are older than a week. Everything with the tag of a release, `next`
 or `latest` is kept: binaries are built in these images, so it has to be possible
-to look at the image later. The age and the tags can be changed in the
+to look at the image later. The age can be changed in the
 [configuration](configuration.md#registry).
 
-Deleted versions are gone for good. After a change of these settings, start the
+Deleted versions are gone for good. After a change of the age, start the
 workflow by hand. It then only lists what it would delete, unless you turn off
 `dry-run`.
 

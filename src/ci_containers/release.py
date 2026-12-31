@@ -5,8 +5,8 @@
 # Author: Daniel Wagner <wagi@monom.org>
 """Release the images: add the tags of a release to those which were tested.
 
-Nothing is built. The images with the first tag of each build, normally "next",
-get the additional tags, so a release has exactly what was in use before it.
+Nothing is built. The images tagged "next" by the last build get the additional
+tags, so a release has exactly what was in use before it.
 """
 
 import json
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .build import run, run_output
-from .config import Config, Image
+from .config import BUILD_TAG, LATEST_TAG, Config, Image
 from .errors import Error
 
 REVISION_LABEL = "org.opencontainers.image.revision"
@@ -61,10 +61,7 @@ def find_candidates(
 
 
 def _find_candidate(image: Image, revision: str, signer: str, docker: str) -> Candidate:
-    tags = image.project.registry.tags
-    if not tags:
-        raise Error(f"{image.url}: the registry of the project has no 'tags'")
-    name = f"{image.url}:{tags[0]}"
+    name = f"{image.url}:{BUILD_TAG}"
     try:
         info = _inspect(name, docker)
     except subprocess.CalledProcessError:
@@ -116,12 +113,7 @@ def publish(
 ) -> None:
     """Add the tags of the release. Can be repeated after an error."""
     for candidate in candidates:
-        tags = [
-            f"--tag={candidate.image.url}:{tag.format(version=version)}"
-            for tag in candidate.image.project.registry.release_tags
-        ]
-        if not tags:
-            continue
+        tags = [f"--tag={candidate.image.url}:{tag}" for tag in (version, LATEST_TAG)]
         run(
             *docker.split(),
             *("buildx", "imagetools", "create"),
