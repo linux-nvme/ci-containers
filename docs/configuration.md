@@ -39,8 +39,7 @@ review. If something useful is rejected, please open an issue.
 ### version
 
 The version of the format, currently 1. It is needed in each file, also in
-`distros.yaml` and `bundles.yaml`. New optional keys can be added to a version. A
-change which breaks existing files gets a new version.
+`distros.yaml` and `bundles.yaml`. See [What stays stable](#what-stays-stable).
 
 ### images
 
@@ -271,6 +270,23 @@ it some disks don't boot. Later fixes in ci-containers have to be added to the c
 
 If the workflow for pull requests only runs for some `paths`, they have to include
 `containerdisks/**`.
+
+## What stays stable
+
+Within a major version of ci-containers, an update doesn't break a repository which
+uses only what this guide describes:
+
+- the format of the YAML files. New optional keys can be added, and more values can
+  be allowed. Everything else needs a new `version` of the format.
+- the names of the templates, their blocks, and the variables listed under
+  [Templates](#templates)
+- the names of the scripts for the VM disks and how they are run
+- the names and inputs of the [workflows](workflows.md#set-up-a-repository), and the
+  permissions they need
+- the URLs and tags of the images
+
+What the templates and scripts do can change, for example to work with a new version
+of a distro. The pull request with the update builds all images with it.
 
 ## Keep it up to date
 
